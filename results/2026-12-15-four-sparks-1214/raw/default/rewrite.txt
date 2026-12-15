@@ -1,0 +1,3 @@
+rep 1: wall=3.47 s, ttft=715.6 ms, ct=1024, gen_tps=371.17 tok/s
+rep 2: wall=3.08 s, ttft=123.4 ms, ct=1024, gen_tps=346.34 tok/s
+rep 3: wall=3.12 s, ttft=121.4 ms, ct=1024, gen_tps=341.69 tok/s

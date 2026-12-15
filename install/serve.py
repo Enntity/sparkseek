@@ -17,7 +17,7 @@ import sys
 RANKS = 4
 MAX_CONTEXT = 1048576  # the model's window
 MAX_DRAFTS = 15        # the most drafts the engine verifies in a step
-DEFAULTS = {'SPARKSEEK_SPARKS': '4', 'SPARKSEEK_DRAFTS': '5', 'SPARKSEEK_PREFILL_ROWS': '8192',
+DEFAULTS = {'SPARKSEEK_SPARKS': '4', 'SPARKSEEK_DRAFTS': '5', 'SPARKSEEK_PREFILL_ROWS': '32768',
             'SPARKSEEK_CONTEXT': '131072', 'SPARKSEEK_PORT': '8894'}
 DEVICE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*')
 
@@ -53,9 +53,14 @@ MODEL = {
     'ATLAS_EP_PROTOCOL': 'v2',
 }
 # The release's draft head, a part of it on every rank, proposing --num-drafts
-# tokens every step. The engine reads ATLAS_NO_MTP_K_LADDER by presence, so
-# both are left out, not set to 0, when drafts are off.
-DRAFT = {'ATLAS_DSV41_DRAFT': '1', 'ATLAS_NO_MTP_K_LADDER': '1'}
+# tokens every step across up to 16 concurrent sequences. Left out when drafts
+# are off (--drafts 0).
+DRAFT = {
+    'ATLAS_DSV41_DRAFT': '1',
+    'ATLAS_MTP_MAX_SEQS': '16',
+    'ATLAS_MTP_DFLASH_CTX_SCOPED': '1',
+    'ATLAS_MTP_GATE_FORCE': '1',
+}
 
 
 def number(environ, key, option):
@@ -78,8 +83,8 @@ def options(environ):
     if drafts > MAX_DRAFTS:
         raise ValueError(f'--drafts must be 0 (the draft head off) to {MAX_DRAFTS}')
     rows = number(environ, 'SPARKSEEK_PREFILL_ROWS', '--prefill-rows')
-    if rows not in (8192, 16384):
-        raise ValueError('--prefill-rows must be 8192 or 16384')
+    if rows not in (8192, 16384, 32768):
+        raise ValueError('--prefill-rows must be 8192, 16384 or 32768')
     context = number(environ, 'SPARKSEEK_CONTEXT', '--context')
     if not 1 <= context <= MAX_CONTEXT:
         raise ValueError(f"--context must be 1 to {MAX_CONTEXT}, the model's window")
@@ -139,12 +144,13 @@ def launch(environ):
             '--rank', str(rank), '--world-size', str(RANKS), '--ep-size', str(RANKS), '--tp-size', '1',
             '--master-addr', master, '--master-port', master_port,
             '--max-seq-len', str(chosen['context']),
-            '--max-num-seqs', '8', '--max-batch-size', '8',
+            '--max-num-seqs', '16', '--max-batch-size', '16',
             '--max-prefill-tokens', str(chosen['prefill_rows']),
             '--tool-call-parser', 'deepseek_v41', '--enable-prefix-caching']
     if chosen['drafts']:
-        env.update(DRAFT)
-        argv += ['--speculative', '--num-drafts', str(chosen['drafts'])]
+        d = chosen['drafts']
+        env.update(DRAFT, ATLAS_MTP_K_LADDER=f'1:{d},4:{d},8:{d},16:{d}')
+        argv += ['--speculative', '--num-drafts', str(d)]
     return argv, env
 
 

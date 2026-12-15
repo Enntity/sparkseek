@@ -4,19 +4,19 @@
 SparkSeek serves DeepSeek-V4.1-Flash-1214 with
 [Atlas](https://github.com/Enntity/atlas), like SparkGLM and SparkQwen. This
 page records what Atlas already has, what V4.1 needs that it does not, and the
-order the work lands in. Status as of 2026-12-14: the pinned engine
-(`install/atlas-source.json`, commit `65afb47f`, branch
-`upstream/deepseek-v41-flash-1214`) loads DeepSeek's 1214 release as published
-and serves it on four Sparks: chunked prefill (8,192 or 16,384 rows) with
-Marconi prefix caching (page-locked aux snapshots and non-checkpointed
-intermediate tail-skip), batched multi-sequence decode up to 8 sequences,
+order the work lands in. Status as of 2026-12-15: the pinned engine
+(`install/atlas-source.json`, commit `d742c6fb`, branch
+`upstream/deepseek-v41-flash-1214`) loads DeepSeek's 1214 release lossless as
+published and serves it on four Sparks: 32,768-row CED prefill (8,192 / 16,384 /
+32,768) with Marconi prefix caching, SM121 `mxf8f6f4` L1/L3 decode and wide MoE
+kernels (`17 <= M <= 128`), 1-launch multi-sequence batched sparse attention,
+piecewise layer and single-graph DSpark CUDA graphs, batched speculative and
+plain multi-sequence decode up to 16 sequences, adaptive copy speculation,
 native ViT vision with VL routing bias and Engram VL masking, `deepseek_v41`
-DSML tool calling, speculative decode with the release's draft head and exact
-verify, single-collective column-split MoE `w2` with overlapped per-stripe
-ReduceScatter and beside-stream routing overlap, and Engram tables read from
-each Spark's NVMe through an async-event row cache. A greedy step picks its
-token from a staged FP8 copy of the head and reads the head itself only for
-the tokens the copy cannot rule out, which gives the token the whole head
+DSML tool calling, and Engram tables read from each Spark's NVMe through an
+async-event row cache. A greedy step picks its token from an L1-tiled FP8 copy
+of the head (even when `--drafts 0`) and reads the head itself only for the
+tokens the copy cannot rule out, which gives the exact token the whole head
 would. Three Sparks are not served: the weights are split four ways
 ([issue 5](https://github.com/Enntity/sparkseek/issues/5)). The steps below
 are the order the work landed in; where a step still says what is not built,

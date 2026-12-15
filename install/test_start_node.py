@@ -57,7 +57,7 @@ class NodeLaunch(unittest.TestCase):
                              '-e FABRIC_INTERFACE=enP2p1s0f0np0 ',
                              f'-e FABRIC_LEFT_HCA={LEFT} ', f'-e FABRIC_RIGHT_HCA={RIGHT} ',
                              f'-e MODEL_PATH={checkpoint} ', '-e SERVED_MODEL_NAME=sparkseek ',
-                             '-e SPARKSEEK_DRAFTS=5 ', '-e SPARKSEEK_PREFILL_ROWS=8192 ',
+                             '-e SPARKSEEK_DRAFTS=5 ', '-e SPARKSEEK_PREFILL_ROWS=32768 ',
                              '-e SPARKSEEK_CONTEXT=131072 ', '-e SPARKSEEK_PORT=8894 ',
                              f'--mount type=bind,src={checkpoint},dst={checkpoint},readonly '):
                     self.assertIn(want, call)

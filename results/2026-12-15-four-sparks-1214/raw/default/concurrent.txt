@@ -1,0 +1,6 @@
+C=4 prose: wall=7.37 s, total_out=961 tokens, agg=130.39 tok/s, avg_req=35.32 tok/s, avg_ttft=118.4 ms
+C=8 prose: wall=12.53 s, total_out=1953 tokens, agg=155.91 tok/s, avg_req=21.15 tok/s, avg_ttft=118.9 ms
+C=16 prose: wall=18.78 s, total_out=4096 tokens, agg=218.09 tok/s, avg_req=14.28 tok/s, avg_ttft=119.1 ms
+C=4 code: wall=6.38 s, total_out=1024 tokens, agg=160.62 tok/s, avg_req=42.69 tok/s, avg_ttft=108.4 ms
+C=8 code: wall=9.05 s, total_out=2048 tokens, agg=226.27 tok/s, avg_req=28.97 tok/s, avg_ttft=106.7 ms
+C=16 code: wall=12.80 s, total_out=4096 tokens, agg=319.97 tok/s, avg_req=20.84 tok/s, avg_ttft=107.8 ms

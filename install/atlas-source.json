@@ -1,10 +1,10 @@
 {
   "schema": "sparkseek.atlas-engine-source/v2",
-  "note": "Serves DeepSeek-V4.1-Flash-1214 as published on four Sparks, four ranks joined in an RDMA ring: prefill with Marconi prefix caching, batched multi-sequence decode up to 8 sequences, native vision, DSML tool calling, and decode with the release's draft head. Three Sparks are not served yet: the weight split is fixed at four parts. install/build.sh refuses any other tree, as SparkGLM's and SparkQwen's do.",
+  "note": "Serves DeepSeek-V4.1-Flash-1214 as published on four Sparks, four ranks joined in an RDMA ring: 32K CED prefill with Marconi prefix caching, SM121 L1/L3 decode and wide MoE kernels, piecewise layer and DSpark CUDA graphs, batched speculative and plain multi-sequence decode up to 16 concurrent sequences, native vision, and DSML tool calling. Three Sparks are not served yet: the weight split is fixed at four parts. install/build.sh refuses any other tree, as SparkGLM's and SparkQwen's do.",
   "repository": "https://github.com/Enntity/atlas.git",
   "branch": "upstream/deepseek-v41-flash-1214",
-  "commit": "65afb47f2f3b459643cd6cec1772fbee15843a52",
-  "tree": "e82a06e84fd1ff30865531e1cc575ea39b90c90b",
+  "commit": "d742c6fba0b31eeb822bbc43607b41861d505828",
+  "tree": "1a5544b52a5c8f88736ffcd2dfad877039dc680e",
   "layers": {
     "atlas_inf_main_base": "2d67d6f829d963a5cfe90fe5be197fabc1358ba4"
   },

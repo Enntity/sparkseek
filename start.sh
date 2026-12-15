@@ -15,7 +15,7 @@
 # Options, each also a line in .env (.env.example):
 #   --sparks N          Sparks serving together (SPARKS; 4, the only number served so far)
 #   --drafts N          tokens the draft head proposes a step; 0 turns it off (DRAFTS; 5)
-#   --prefill-rows N    rows a prefill pass runs together, 8192 or 16384 (PREFILL_ROWS; 8192)
+#   --prefill-rows N    rows a prefill pass runs together, 8192, 16384 or 32768 (PREFILL_ROWS; 32768)
 #   --context N         the longest sequence, in tokens (CONTEXT; 131072)
 #   --port N            the API's port on rank 0 (PORT; 8894)
 #
@@ -25,7 +25,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 if [[ ${1:-} == --version ]]; then exec python3 install/serve.py --version; fi
 usage() { sed -n '6,20p' "$0" >&2; exit 2; }
 if [[ -f .env ]]; then set -a; . ./.env; set +a; fi
-SPARKS=${SPARKS:-4} DRAFTS=${DRAFTS:-5} PREFILL_ROWS=${PREFILL_ROWS:-8192}
+SPARKS=${SPARKS:-4} DRAFTS=${DRAFTS:-5} PREFILL_ROWS=${PREFILL_ROWS:-32768}
 CONTEXT=${CONTEXT:-131072} PORT=${PORT:-8894}
 words=()
 while (($#)); do

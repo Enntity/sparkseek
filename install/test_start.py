@@ -112,7 +112,7 @@ class FourSparks(unittest.TestCase):
         for call in result.runs:
             for name, value in (('MASTER_ADDR', '192.0.2.17'), ('MASTER_PORT', '29610'),
                                 ('MODEL_PATH', str(release)), ('SPARKSEEK_DRAFTS', '5'),
-                                ('SPARKSEEK_PREFILL_ROWS', '8192'), ('SPARKSEEK_CONTEXT', '131072'),
+                                ('SPARKSEEK_PREFILL_ROWS', '32768'), ('SPARKSEEK_CONTEXT', '131072'),
                                 ('SPARKSEEK_PORT', '8894')):
                 self.assertEqual(setting(call, name), value)
             self.assertTrue(call.endswith(' test-image'))
@@ -226,7 +226,7 @@ class ThreeSparks(unittest.TestCase):
         for arguments, message in [(('--sparks', '2'), '--sparks must be 4'),
                                    (('--sparks', '1'), '--sparks must be 4'),
                                    (('--sparks', '8'), '--sparks must be 4'),
-                                   (('--prefill-rows', '4096'), '--prefill-rows must be 8192 or 16384'),
+                                   (('--prefill-rows', '4096'), '--prefill-rows must be 8192, 16384 or 32768'),
                                    (('--drafts', '16'), '--drafts must be 0'),
                                    (('--context', '0'), '--context must be 1 to 1048576'),
                                    (('--port', '80'), '--port must be 1024'),

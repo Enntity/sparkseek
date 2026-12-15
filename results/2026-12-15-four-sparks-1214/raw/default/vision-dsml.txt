@@ -1,0 +1,3 @@
+dsml tool_calls (0.98 s): [{"id": "call_0000000000000000", "type": "function", "function": {"name": "get_cluster_telemetry", "arguments": "{\"node\":\"node-03\",\"include_rdma\":true}"}}]
+vision carrots.jpeg (0.82 s, prompt=460, ttft=375.9 ms): 'Four fresh orange carrots with short green stems are stacked together against a plain white background. One long carrot rests diagonally across the top of the other three.'
+vision corn.jpeg (0.68 s, prompt=205, ttft=228.8 ms): 'Three ears of fresh corn rest on a white background. One ear is partially husked, revealing bright yellow kernels, while the other two remain fully wrapped in green leaves.'

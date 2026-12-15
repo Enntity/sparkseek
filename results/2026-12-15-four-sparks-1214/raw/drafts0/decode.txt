@@ -1,0 +1,9 @@
+11.6 s; 500 tokens: 'It is tempting to think of the lighthouse as a relic, a charming anach'
+11.5 s; 500 tokens: "# LRU Cache Implementation\n\nHere's a complete Python module with an LR"
+9.1 s; 400 tokens: '[\n  {\n    "title": "The Glass Meridian",\n    "author": "Elena Voss",\n '
+10.9 s; 500 tokens: 'It is tempting to think of the lighthouse as a relic, a charming anach'
+10.9 s; 500 tokens: "# LRU Cache Implementation\n\nHere's a complete Python module with an LR"
+8.7 s; 400 tokens: '[\n  {\n    "title": "The Glass Meridian",\n    "author": "Elena Voss",\n '
+10.9 s; 500 tokens: 'It is tempting to think of the lighthouse as a relic, a charming anach'
+10.9 s; 500 tokens: "# LRU Cache Implementation\n\nHere's a complete Python module with an LR"
+8.7 s; 400 tokens: '[\n  {\n    "title": "The Glass Meridian",\n    "author": "Elena Voss",\n '

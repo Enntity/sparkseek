@@ -1,0 +1,3 @@
+C=4 prose: wall=9.86 s, total_out=1024 tokens, agg=103.84 tok/s, avg_req=26.00 tok/s, avg_ttft=123.3 ms
+C=8 prose: wall=13.22 s, total_out=2033 tokens, agg=153.82 tok/s, avg_req=19.40 tok/s, avg_ttft=120.5 ms
+C=16 prose: wall=19.47 s, total_out=4096 tokens, agg=210.37 tok/s, avg_req=13.16 tok/s, avg_ttft=121.2 ms
