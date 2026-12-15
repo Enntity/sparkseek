@@ -1,29 +1,34 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # The engine: DeepSeek-V4.1-Flash on Atlas
 
-SparkSeek serves DeepSeek-V4.1-Flash-1017 with
+SparkSeek serves DeepSeek-V4.1-Flash-1214 with
 [Atlas](https://github.com/Enntity/atlas), like SparkGLM and SparkQwen. This
 page records what Atlas already has, what V4.1 needs that it does not, and the
-order the work lands in. Status as of 2026-11-19: the pinned engine
-(`install/atlas-source.json`) loads DeepSeek's release as published and serves
-it on four Sparks, one sequence at a time: prefill in batches of 8,192 or
-16,384 rows shared out between the ranks, decode with the release's draft head
-and an exact verify, the Engram tables read from each Spark's NVMe through a
-row cache. A greedy step picks its token from an FP8 copy of the head and
-reads the head itself only for the tokens the copy cannot rule out, which
-gives the token the whole head would. Three Sparks are not served: the
-weights are split four ways
+order the work lands in. Status as of 2026-12-14: the pinned engine
+(`install/atlas-source.json`, commit `65afb47f`, branch
+`upstream/deepseek-v41-flash-1214`) loads DeepSeek's 1214 release as published
+and serves it on four Sparks: chunked prefill (8,192 or 16,384 rows) with
+Marconi prefix caching (page-locked aux snapshots and non-checkpointed
+intermediate tail-skip), batched multi-sequence decode up to 8 sequences,
+native ViT vision with VL routing bias and Engram VL masking, `deepseek_v41`
+DSML tool calling, speculative decode with the release's draft head and exact
+verify, single-collective column-split MoE `w2` with overlapped per-stripe
+ReduceScatter and beside-stream routing overlap, and Engram tables read from
+each Spark's NVMe through an async-event row cache. A greedy step picks its
+token from a staged FP8 copy of the head and reads the head itself only for
+the tokens the copy cannot rule out, which gives the token the whole head
+would. Three Sparks are not served: the weights are split four ways
 ([issue 5](https://github.com/Enntity/sparkseek/issues/5)). The steps below
 are the order the work landed in; where a step still says what is not built,
 the status here is the later word.
 
 ## Branch
 
-`upstream/deepseek-v41-flash-20261114`, cut from Atlas-Inf `main` at
-`d080d6b7d`, so the series stays proposable upstream. It replaces
-`upstream/deepseek-v41-flash-20261026`, which was cut at `504063ad`. The product
-build will stack it on the shared engine layer SparkGLM and SparkQwen use
-(`upstream/atlas-shared-*`) once there is something to serve. Pinned in `install/atlas-source.json`.
+`upstream/deepseek-v41-flash-1214`, cut from Atlas-Inf `main` at `2d67d6f82`,
+so the series stays proposable upstream. It replaces
+`upstream/deepseek-v41-flash-20261114` (cut at `d080d6b7d`) and
+`upstream/deepseek-v41-flash-20261026` (cut at `504063ad`). Pinned in
+`install/atlas-source.json`.
 
 ## What V4.1 changes from V4
 

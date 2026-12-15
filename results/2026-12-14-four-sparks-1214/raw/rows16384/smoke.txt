@@ -1,0 +1,1 @@
+smoke: 17*23 = 391 (0.21 s, finish=stop)

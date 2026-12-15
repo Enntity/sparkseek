@@ -1,0 +1,44 @@
+{
+  "32000": {
+    "wall_s": 5.329,
+    "text": "export HF_CKPT_PATH=/path/to/DeepSeek-V4.1-Flash-HF\nexport SAVE_PATH=/path/to/DeepSeek-V4.1-Flash-TP8\nexport MP=8\n\npython convert.py \\\n  --hf-ckpt-path \"${HF_CKPT",
+    "usage": {
+      "prompt_tokens": 32000,
+      "completion_tokens": 64,
+      "total_tokens": 32064,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 38,
+        "rejected_prediction_tokens": 0
+      },
+      "time_to_first_token_ms": 4510.4658469999995,
+      "response_token/s": 77.31756881286636
+    }
+  },
+  "9000": {
+    "wall_s": 2.496,
+    "text": "4.1-Flash-TP8\nexport MP=8\n\nINPUT_FILE=examples/example.txt ./run.sh\nINPUT_FILE=examples/example_harmony.json ./run.sh\n```\n\nThe two files express the same interleaved two-image prompt, so they produce\nidentical encoded prompts and input token IDs",
+    "usage": {
+      "prompt_tokens": 9000,
+      "completion_tokens": 64,
+      "total_tokens": 9064,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 37,
+        "rejected_prediction_tokens": 0
+      },
+      "time_to_first_token_ms": 1632.80324,
+      "response_token/s": 73.21105314124347
+    }
+  }
+}

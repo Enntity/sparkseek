@@ -17,8 +17,8 @@ spec = importlib.util.spec_from_file_location('test_fabric_topology', ROOT/'test
 topology_fixtures = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(topology_fixtures)
 RING, F0, F1 = topology_fixtures.RING, topology_fixtures.F0, topology_fixtures.F1
-REPO = 'deepseek-ai/DeepSeek-V4.1-Flash-1017'
-REVISION = '1bae0e1088993b9b82de08f59de5be5a34e42170'
+REPO = 'deepseek-ai/DeepSeek-V4.1-Flash-1214'
+REVISION = '1589ebaad349c28fa53ee02584ff0b48c1728522'
 OK = {'choices': [{'message': {'content': '391'}, 'finish_reason': 'stop'}]}
 # Each host's ports, keyed by its ssh destination: here-b-c-d-here is the ring.
 HOSTS = dict(zip(('here', 'b', 'c', 'd'), RING))

@@ -44,9 +44,14 @@ NCCL = {
     'NCCL_PROTO': 'Simple',
 }
 # On every rank: a decode step's kernels launched with programmatic dependent
-# launch, the ranks' commands over the RDMA ring, and Engram row faults read by
-# standing workers.
-MODEL = {'ATLAS_DSV41_PDL': '1', 'ATLAS_GLM_CMD_RDMA': '1', 'ATLAS_PLE_FAULT_POOL': '1'}
+# launch, the ranks' commands over the RDMA ring, Engram row faults read by
+# standing workers, and v2 multi-rank protocol for batched/prefix-cached serving.
+MODEL = {
+    'ATLAS_DSV41_PDL': '1',
+    'ATLAS_GLM_CMD_RDMA': '1',
+    'ATLAS_PLE_FAULT_POOL': '1',
+    'ATLAS_EP_PROTOCOL': 'v2',
+}
 # The release's draft head, a part of it on every rank, proposing --num-drafts
 # tokens every step. The engine reads ATLAS_NO_MTP_K_LADDER by presence, so
 # both are left out, not set to 0, when drafts are off.
@@ -134,9 +139,9 @@ def launch(environ):
             '--rank', str(rank), '--world-size', str(RANKS), '--ep-size', str(RANKS), '--tp-size', '1',
             '--master-addr', master, '--master-port', master_port,
             '--max-seq-len', str(chosen['context']),
-            # One sequence at a time is all the engine supports for this model so far.
-            '--max-num-seqs', '1',
-            '--max-prefill-tokens', str(chosen['prefill_rows'])]
+            '--max-num-seqs', '8', '--max-batch-size', '8',
+            '--max-prefill-tokens', str(chosen['prefill_rows']),
+            '--tool-call-parser', 'deepseek_v41', '--enable-prefix-caching']
     if chosen['drafts']:
         env.update(DRAFT)
         argv += ['--speculative', '--num-drafts', str(chosen['drafts'])]

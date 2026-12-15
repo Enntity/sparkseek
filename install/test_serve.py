@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE))
 import serve  # noqa: E402
 
 LEFT, RIGHT = 'rocep1s0f1,roceP2p1s0f1', 'rocep1s0f0,roceP2p1s0f0'
-MODEL = '/models/deepseek-ai--DeepSeek-V4.1-Flash-1017'
+MODEL = '/models/deepseek-ai--DeepSeek-V4.1-Flash-1214'
 
 
 def environment(**changes):
@@ -33,12 +33,15 @@ class LaunchContract(unittest.TestCase):
                 '/usr/local/bin/spark', 'serve', MODEL, '--port', str(8894 + rank), '--no-tui',
                 '--model-name', 'sparkseek', '--rank', str(rank), '--world-size', '4',
                 '--ep-size', '4', '--tp-size', '1', '--master-addr', '192.0.2.17',
-                '--master-port', '29610', '--max-seq-len', '131072', '--max-num-seqs', '1',
-                '--max-prefill-tokens', '8192', '--speculative', '--num-drafts', '5'])
+                '--master-port', '29610', '--max-seq-len', '131072', '--max-num-seqs', '8',
+                '--max-batch-size', '8', '--max-prefill-tokens', '8192',
+                '--tool-call-parser', 'deepseek_v41', '--enable-prefix-caching',
+                '--speculative', '--num-drafts', '5'])
             engine = {key: value for key, value in env.items() if key.startswith(('ATLAS_', 'NCCL_'))}
             self.assertEqual(engine, {
                 'ATLAS_DSV41_ROWS': '8192', 'ATLAS_DSV41_PDL': '1', 'ATLAS_GLM_CMD_RDMA': '1',
-                'ATLAS_PLE_FAULT_POOL': '1', 'ATLAS_DSV41_DRAFT': '1', 'ATLAS_NO_MTP_K_LADDER': '1',
+                'ATLAS_PLE_FAULT_POOL': '1', 'ATLAS_EP_PROTOCOL': 'v2',
+                'ATLAS_DSV41_DRAFT': '1', 'ATLAS_NO_MTP_K_LADDER': '1',
                 'ATLAS_RDMA_ALLREDUCE': '1', 'ATLAS_RDMA_ONESHOT': '1',
                 'ATLAS_RDMA_ONESHOT_MAX': '8388544', 'ATLAS_RDMA_ONESHOT_SM_STAGE': '1',
                 'ATLAS_RDMA_ONESHOT_STRIPE_MIN': '16384', 'ATLAS_RDMA_PAIR_CHAIN': '1',
@@ -49,9 +52,10 @@ class LaunchContract(unittest.TestCase):
                 'NCCL_NVLS_ENABLE': '0', 'NCCL_ALGO': 'Ring', 'NCCL_PROTO': 'Simple'})
             self.assertEqual(env['PATH'], '/usr/bin')
 
-    def test_one_sequence_at_a_time(self):
+    def test_up_to_eight_concurrent_sequences(self):
         argv, _ = serve.launch(environment())
-        self.assertEqual(argv[argv.index('--max-num-seqs') + 1], '1')
+        self.assertEqual(argv[argv.index('--max-num-seqs') + 1], '8')
+        self.assertEqual(argv[argv.index('--max-batch-size') + 1], '8')
 
     def test_no_drafts_leaves_the_draft_head_and_its_switches_out(self):
         # ATLAS_NO_MTP_K_LADDER counts when present, whatever its value.
@@ -61,7 +65,7 @@ class LaunchContract(unittest.TestCase):
         self.assertNotIn('--num-drafts', argv)
         self.assertNotIn('ATLAS_DSV41_DRAFT', env)
         self.assertNotIn('ATLAS_NO_MTP_K_LADDER', env)
-        self.assertEqual(argv[-2:], ['--max-prefill-tokens', '8192'])
+        self.assertEqual(argv[-3:], ['--tool-call-parser', 'deepseek_v41', '--enable-prefix-caching'])
 
     def test_options_reach_the_command_line_and_the_environment(self):
         argv, env = serve.launch(environment(

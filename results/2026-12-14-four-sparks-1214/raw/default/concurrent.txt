@@ -1,0 +1,2 @@
+C=4: wall=12.41 s, total_out=1024 tokens, agg=82.54 tok/s, avg_req=21.38 tok/s, avg_ttft=176.6 ms
+C=8: wall=15.23 s, total_out=2048 tokens, agg=134.43 tok/s, avg_req=16.82 tok/s, avg_ttft=178.6 ms

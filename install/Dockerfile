@@ -50,7 +50,7 @@ COPY engine/ /build/
 # CUDA stubs permit these CPU-only tests without a GPU.
 RUN mkdir -p /opt/cuda-stubs && \
     ln -s /usr/local/cuda/lib64/stubs/libcuda.so /opt/cuda-stubs/libcuda.so.1
-# The published 1017 config and what it shares between layers; Engram's hash ids.
+# The published 1214 config and what it shares between layers; Engram's hash ids.
 RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=shared \
     set -eu; for filter in deepseek_v41 engram_dsv41; do \
       LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda/lib64 \

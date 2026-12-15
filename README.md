@@ -1,26 +1,40 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # SparkSeek
 
-DeepSeek-V4.1-Flash-1017 on NVIDIA DGX Sparks, served by the
+DeepSeek-V4.1-Flash-1214 on NVIDIA DGX Sparks, served by the
 [Atlas](https://github.com/Enntity/atlas) inference engine. It is the sibling
 of [SparkGLM](https://github.com/Enntity/sparkglm) and
 [SparkQwen](https://github.com/Enntity/sparkqwen), and follows their rules:
 a pinned engine, weights loaded as published unless an option says otherwise,
 and receipts for every claim.
 
-**Status: serves on four Sparks.** `./start.sh` prepares the pinned engine and
-serves DeepSeek's release as published on four Sparks joined in an RDMA ring:
-prefill, and decode with the release's draft head. Three Sparks are
-[not served yet](#three-sparks).
+**Status: serves DeepSeek-V4.1-Flash-1214 on four Sparks.** `./start.sh`
+prepares the pinned engine and serves DeepSeek's 1214 release as published on
+four Sparks joined in an RDMA ring: chunked prefill with Marconi prefix
+caching, batched multi-sequence decode up to 8 concurrent sequences, native ViT
+vision, DSML tool calling, and speculative decode with the release's draft
+head. Three Sparks are [not served yet](#three-sparks).
 
-Speeds, one stream, through `./start.sh` at its defaults
-([receipt](results/2026-11-19-four-sparks-head-pick/RESULT.md), three runs
-each): a cold 32,000-token prefill in 4.52 to 5.04 s (6,353 to 7,079 tok/s),
-and replies at 55 to 59 tok/s on prose, 100 to 104 on Python and 91 to 98 on
-JSON with the release's draft head on. With `--prefill-rows 16384` the same
-prefill takes 4.37 to 4.95 s, and with `--drafts 0` replies come at 46 to 49
-tok/s. The [first receipt](results/2026-11-17-four-sparks-base/RESULT.md) is
-two engine pins older.
+Measured on four Sparks through the pinned `start.sh` launch contract
+([2026-12-14 receipt](results/2026-12-14-four-sparks-1214/RESULT.md), three
+runs each at defaults unless noted):
+
+- **Cold 32,000-token prefill** (Marconi prefix caching on): 5.00, 4.77, 4.77 s
+  (6,406 to 6,713 tok/s) at `--prefill-rows 8192`; 4.75, 4.54, 4.54 s (6,736 to
+  7,046 tok/s) with `--prefill-rows 16384 --drafts 0`.
+- **Warm 32,000-token Marconi hit** (31,984 tokens cached): 0.214 s
+  (149,696 tok/s, TTFT 210.3 ms); 29,229-token needle cold vs warm bit-exact
+  (4.256 s -> 0.312 s).
+- **Single-stream decode** (`--drafts 5`): 56.6 to 59.8 tok/s on prose, 99.6 to
+  103.5 tok/s on Python, and 87.9 to 96.3 tok/s on JSON; 44.4 to 47.4 tok/s
+  with `--drafts 0`.
+- **Concurrent decode** (`n=1` per width, 256 tokens/request): 82.54 agg tok/s
+  at C=4 (21.38 tok/s avg/req) and 134.43 agg tok/s at C=8 (16.82 tok/s avg/req).
+- **Multimodal and tools**: native ViT vision (`carrots.jpeg` TTFT 464.9 ms,
+  `corn.jpeg` TTFT 319.7 ms) and `deepseek_v41` DSML tool calling.
+
+Prior 1017 receipts: [2026-11-19](results/2026-11-19-four-sparks-head-pick/RESULT.md)
+and [2026-11-17](results/2026-11-17-four-sparks-base/RESULT.md).
 
 ```sh
 git clone https://github.com/Enntity/sparkseek.git
@@ -70,7 +84,7 @@ when already done, so running it again restarts the engine.
    `deepseek-v4.1-flash`; any other engine tree is refused). It then pulls or
    copies the image to the other Sparks.
 3. **Weights.** Downloads
-   [`deepseek-ai/DeepSeek-V4.1-Flash-1017`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017)
+   [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)
    at the revision pinned in [`install/checkpoints.json`](install/checkpoints.json)
    into `MODEL_ROOT` (default `~/models/sparkseek`) and copies it to the other
    Sparks. It is served as published: there is no conversion step. With
@@ -90,7 +104,7 @@ Each is a `start.sh` option and a line in `.env`; the command line wins.
 |---|---|---|---|
 | `--sparks N` | `SPARKS` | 4 | Sparks serving together. Only 4 is served so far. |
 | `--drafts N` | `DRAFTS` | 5 | Tokens the release's draft head proposes each step, 0 to 15. 0 turns the draft head off. |
-| `--prefill-rows N` | `PREFILL_ROWS` | 8192 | Rows a prefill pass runs together: 8192 or 16384. 16384 is quicker on long prompts and takes about 3 GB more a rank; with the draft head on it started on a Spark with 22 GB in other use, and did not on one with about 29 GB. |
+| `--prefill-rows N` | `PREFILL_ROWS` | 8192 | Rows a prefill pass runs together: 8192 or 16384. Keep 8192 with `--drafts 5` and 8 concurrent slots (16384 with drafts on pushed unified memory near ~99 GiB and triggered page-reclaim stalls on 128 GB Sparks; 16384 with `--drafts 0` ran without stalls). |
 | `--context N` | `CONTEXT` | 131072 | The longest sequence, prompt and reply, in tokens; at most the model's 1,048,576. |
 | `--port N` | `PORT` | 8894 | The API's port on rank 0. Rank R also listens on this port + R, on its own loopback. |
 
@@ -109,11 +123,12 @@ curl -s http://127.0.0.1:8894/v1/chat/completions -H 'Content-Type: application/
   "messages": [{"role": "user", "content": "Write a haiku about four small computers."}]}'
 ```
 
-Limits of this base version:
+Limits of this release:
 
-- Only one sequence at a time is supported so far (`--max-num-seqs 1`).
+- Up to 8 concurrent sequences (`--max-num-seqs 8 --max-batch-size 8`);
+  speculative drafting disengages above 4 active sequences and plain-decodes at
+  widths 5 to 8.
 - Four Sparks in a closed ring; no other number and no chain.
-- Text only: the engine does not load the release's vision tower yet.
 - No speed or quality figure is claimed for the served engine until its
   receipt is under [`results/`](results/).
 
@@ -134,7 +149,7 @@ SparkGLM's memory setting (99.3 GiB per Spark for weights and KV):
 
 | Sparks | Weights | Per rank | Status |
 |---|---|---|---|
-| **4** | [DeepSeek's release](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017) (FP8 + MXFP4), as published | 74.2 GiB | served by `./start.sh` |
+| **4** | [DeepSeek's 1214 release](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) (FP8 + MXFP4), as published | 74.2 GiB | served by `./start.sh` |
 | **2** | [EXL3 2.5 bpw](https://huggingface.co/bertholomus/DeepSeek-V4.1-Flash-1017-EXL3-2.5bpw) by bertholomus, lossy | 87.1 GiB | the only published pack with KV room at TP2; not served yet |
 | 2 | DeepSeek's release | 145.0 GiB | does not fit |
 | 2 | EXL3 2.9 bpw (Mia-AiLab EAQ) | 99.3 GiB | no KV room at 0.88; 4-8M positions at 0.90-0.93 |
@@ -161,7 +176,7 @@ mHC and attention projections, but its attention cache is new: a 128-token
 window on every layer, compressed KV and indexer top-k produced at a few layers
 and shared by the layers after them, a two-level top-k, and Engram n-gram
 tables. So it is its own model type, `deepseek_v41`, on the Enntity/atlas
-branch `upstream/deepseek-v41-flash-20261114`, pinned in
+branch `upstream/deepseek-v41-flash-1214`, pinned in
 [`install/atlas-source.json`](install/atlas-source.json)
 ([docs/ENGINE.md](docs/ENGINE.md) has the engine's history).
 

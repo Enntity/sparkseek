@@ -17,16 +17,16 @@ class VersionQueries(unittest.TestCase):
     def test_engine_pin_is_the_four_spark_engine(self):
         pin = json.loads((HERE/'atlas-source.json').read_text())
         self.assertEqual(pin['repository'], 'https://github.com/Enntity/atlas.git')
-        self.assertEqual(pin['branch'], 'upstream/deepseek-v41-flash-20261114')
+        self.assertEqual(pin['branch'], 'upstream/deepseek-v41-flash-1214')
         self.assertEqual(pin['kernel_target'], 'deepseek-v4.1-flash')
-        self.assertEqual(pin['commit'], 'fb3b99b68ec5b1c906fe85f61f9ed8865a0549bf')
-        self.assertEqual(pin['tree'], '6df180798877450b035f13dabe258724e025dee6')
+        self.assertEqual(pin['commit'], '65afb47f2f3b459643cd6cec1772fbee15843a52')
+        self.assertEqual(pin['tree'], 'e82a06e84fd1ff30865531e1cc575ea39b90c90b')
         self.assertIn('Three Sparks are not served yet', pin['note'])
 
     def test_the_served_checkpoint_is_the_release_as_published(self):
         pin = json.loads((HERE/'checkpoints.json').read_text())['checkpoints']['deepseek-fp8-mxfp4']
-        self.assertEqual(pin['repo'], 'deepseek-ai/DeepSeek-V4.1-Flash-1017')
-        self.assertEqual(pin['revision'], '1bae0e1088993b9b82de08f59de5be5a34e42170')
+        self.assertEqual(pin['repo'], 'deepseek-ai/DeepSeek-V4.1-Flash-1214')
+        self.assertEqual(pin['revision'], '1589ebaad349c28fa53ee02584ff0b48c1728522')
         self.assertEqual(pin['world'], [4])
 
     def test_checkout_and_image_entrypoint_report_pin_without_configuration(self):

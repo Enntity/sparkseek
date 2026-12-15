@@ -3,11 +3,11 @@
   "note": "Weights SparkSeek targets, pinned by revision. Capacity per Spark is from results/2026-10-26-weights and results/2026-10-30-nvfp4-1017 (headers only; start.sh serves deepseek-fp8-mxfp4, the other two are not served). Engram tables stay on each Spark's NVMe behind a row cache in every profile.",
   "checkpoints": {
     "deepseek-fp8-mxfp4": {
-      "repo": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
-      "revision": "1bae0e1088993b9b82de08f59de5be5a34e42170",
-      "bytes": 510286023000,
+      "repo": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "revision": "1589ebaad349c28fa53ee02584ff0b48c1728522",
+      "bytes": 510296712944,
       "world": [4],
-      "role": "Strict, TP4: DeepSeek's release as published (FP8 dense in 32x32 blocks, MXFP4 routed experts). 74.2 GiB per rank.",
+      "role": "Strict, TP4: DeepSeek's 1214 release as published (FP8 dense in 32x32 blocks, MXFP4 routed experts, ViT vision tower, 203 GB NVMe Engram tables). 74.2 GiB per rank.",
       "engram_files": ["model-00047-of-00048.safetensors", "model-00048-of-00048.safetensors"]
     },
     "exl3-2.5bpw": {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# SparkSeek: DeepSeek-V4.1-Flash-1017 on four DGX Sparks, served by Atlas. Run on the
+# SparkSeek: DeepSeek-V4.1-Flash-1214 on four DGX Sparks, served by Atlas. Run on the
 # Spark that will serve the API (rank 0); WORKER names the other three, driven over ssh.
 #
 #   ./start.sh [options]    prepare whatever is missing, then serve

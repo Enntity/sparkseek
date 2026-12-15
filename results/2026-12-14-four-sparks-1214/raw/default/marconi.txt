@@ -1,0 +1,4 @@
+warm 32000 tokens: 0.214 s, 149696 tok/s; usage {'prompt_tokens': 32000, 'completion_tokens': 1, 'total_tokens': 32001, 'prompt_tokens_details': {'cached_tokens': 31984, 'audio_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 0, 'audio_tokens': 0, 'accepted_prediction_tokens': 0, 'rejected_prediction_tokens': 0}, 'time_to_first_token_ms': 210.304764, 'response_token/s': 0.0}
+needle cold (29229 tok, cached=0): 4.256 s, reply='739184'
+needle warm (29229 tok, cached=29216): 0.312 s, reply='739184'
+needle cold == warm bit-exact: True

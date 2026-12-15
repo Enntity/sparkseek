@@ -20,7 +20,7 @@ usage: start-node.sh --rank 0-3 --leader-address IP --fabric-interface IFACE
   --fabric-interface this node's network interface for the ranks' startup traffic
   --left-hca         this node's RDMA devices on its link to rank - 1 (rank 3 for rank 0)
   --right-hca        this node's RDMA devices on its link to rank + 1 (rank 0 for rank 3)
-  --checkpoint       the directory holding DeepSeek-V4.1-Flash-1017 as published;
+  --checkpoint       the directory holding DeepSeek-V4.1-Flash-1214 as published;
                      mounted read-only at the same path
   --image            the image tag, install/build.sh --tag
   --drafts           tokens the release's draft head proposes a step (default 5);
