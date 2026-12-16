@@ -10,11 +10,11 @@ of [SparkGLM](https://github.com/Enntity/sparkglm) and
 a pinned engine, weights loaded as published unless an option says otherwise,
 and receipts for every claim.
 
-**Status: v0.4.0 serves DeepSeek-V4.1-Flash-1214 lossless as published on four
+**Status: v0.4.1 serves DeepSeek-V4.1-Flash-1214 lossless as published on four
 Sparks — #1 on [SparkModelBench](https://github.com/Enntity/sparkmodelbench)
 at `93.1 / 100` SparkIndex** (+16.0 points over #2 Flare at `77.1`, +17.8 over
 #3 dsgb10 at `75.3`). `./start.sh` prepares the pinned engine
-(`1f5079ae`, [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529))
+(`7584cb69`, [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529))
 and serves the full 1214 release over a four-Spark ConnectX-7 RDMA ring with
 1M-token context support, 32K CED prefill with exact Marconi prefix caching,
 fused SM121 L1/L3 decode and wide MoE kernels, Markov speculative tree drafting

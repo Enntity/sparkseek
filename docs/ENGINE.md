@@ -4,8 +4,8 @@
 SparkSeek serves DeepSeek-V4.1-Flash-1214 with
 [Atlas](https://github.com/Enntity/atlas), like SparkGLM and SparkQwen. This
 page records what Atlas already has, what V4.1 needs that it does not, and the
-order the work lands in. Status as of 2026-12-15 (`v0.4.0`): the pinned engine
-(`install/atlas-source.json`, commit `1f5079ae`, branch
+order the work lands in. Status as of 2026-12-15 (`v0.4.1`): the pinned engine
+(`install/atlas-source.json`, commit `7584cb69`, branch
 `upstream/deepseek-v41-flash-1214`,
 [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529)) loads
 DeepSeek's 1214 release lossless as published and serves it on four Sparks:
