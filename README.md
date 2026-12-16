@@ -10,19 +10,20 @@ of [SparkGLM](https://github.com/Enntity/sparkglm) and
 a pinned engine, weights loaded as published unless an option says otherwise,
 and receipts for every claim.
 
-**Status: v0.4.2 serves DeepSeek-V4.1-Flash-1214 lossless as published on four
+**Status: v0.4.3 serves DeepSeek-V4.1-Flash-1214 lossless as published on four
 Sparks — #1 on [SparkModelBench](https://github.com/Enntity/sparkmodelbench)
 at `93.1 / 100` SparkIndex** (+16.0 points over #2 Flare at `77.1`, +17.8 over
 #3 dsgb10 at `75.3`). `./start.sh` prepares the pinned engine
-(`96f7c25c`, [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529))
+(`1d2f3574c`, [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529))
 and serves the full 1214 release over a four-Spark ConnectX-7 RDMA ring with
 1M-token default context (2M+ token KV pool), 32K CED prefill with chain-aware
 exact Marconi prefix caching (4 GiB aux budget + branch-point checkpoints),
 fused SM121 L1/L3 decode and wide MoE kernels, Markov speculative tree drafting
 with 0-ULP FP8 certified HeadPick, piecewise single- and multi-sequence CUDA
-graphs, multi-rank batched short-prompt prefill, native ViT vision, DSML tool
-calling (65K default tool output cap), and adaptive copy speculation. Three
-Sparks are [not served yet](#three-sparks).
+graphs, multi-rank batched short-prompt prefill, native multi-image ViT vision
+(chunk-sized 34,832-row window, 65K vision rows/request), DSML tool calling
+(65K default tool output cap), and adaptive copy speculation. Three Sparks are
+[not served yet](#three-sparks).
 
 ![SparkSeek v0.4.0 vs Flare on SparkModelBench v2 (4x DGX Spark)](docs/sparkseek-vs-flare.png)
 

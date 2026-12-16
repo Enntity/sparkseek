@@ -35,6 +35,7 @@ class LaunchContract(unittest.TestCase):
                 '--ep-size', '4', '--tp-size', '1', '--master-addr', '192.0.2.17',
                 '--master-port', '29610', '--max-seq-len', '1048576', '--max-num-seqs', '16',
                 '--max-batch-size', '16', '--max-prefill-tokens', '32768',
+                '--vision-max-request-rows', '65536', '--vision-max-inflight-rows', '131072',
                 '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
                 '--request-timeout', '0', '--enable-prefix-caching',
                 '--speculative', '--num-drafts', '7'])

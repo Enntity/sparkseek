@@ -164,6 +164,8 @@ def launch(environ):
             '--max-seq-len', str(chosen['context']),
             '--max-num-seqs', '16', '--max-batch-size', '16',
             '--max-prefill-tokens', str(chosen['prefill_rows']),
+            '--vision-max-request-rows', '65536',
+            '--vision-max-inflight-rows', '131072',
             '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
             '--request-timeout', '0', '--enable-prefix-caching']
     if chosen['drafts']:

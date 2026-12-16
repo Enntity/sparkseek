@@ -3,8 +3,8 @@
   "note": "Serves DeepSeek-V4.1-Flash-1214 as published on four Sparks, four ranks joined in an RDMA ring: 32K CED prefill with exact Marconi prefix caching, fused SM121 L1/L3 decode and wide MoE kernels, Markov speculative tree drafting and 0-ULP FP8 certified HeadPick, piecewise single- and multi-sequence CUDA graphs, multi-rank batched short-prompt prefill, batched speculative and plain multi-sequence decode up to 16 concurrent sequences, native vision, and DSML tool calling. Three Sparks are not served yet: the weight split is fixed at four parts. install/build.sh refuses any other tree, as SparkGLM's and SparkQwen's do.",
   "repository": "https://github.com/Enntity/atlas.git",
   "branch": "upstream/deepseek-v41-flash-1214",
-  "commit": "96f7c25c39c1ec8c724cf0ad7d73313139db375c",
-  "tree": "bc2db0148b8dc4c5b2e78db3c1a5b20935890585",
+  "commit": "1d2f3574c03cb368315189fb3a841d39cabe471d",
+  "tree": "e4b26fb686a457b0cdc0d48856f491f0180d4f2e",
   "layers": {
     "atlas_inf_main_base": "2d67d6f829d963a5cfe90fe5be197fabc1358ba4"
   },
