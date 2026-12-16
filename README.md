@@ -14,7 +14,7 @@ and receipts for every claim.
 Sparks — #1 on [SparkModelBench](https://github.com/Enntity/sparkmodelbench)
 at `93.1 / 100` SparkIndex** (+16.0 points over #2 Flare at `77.1`, +17.8 over
 #3 dsgb10 at `75.3`). `./start.sh` prepares the pinned engine
-(`d91846f2`, [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529))
+(`96f7c25c`, [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529))
 and serves the full 1214 release over a four-Spark ConnectX-7 RDMA ring with
 1M-token default context (2M+ token KV pool), 32K CED prefill with chain-aware
 exact Marconi prefix caching (4 GiB aux budget + branch-point checkpoints),
