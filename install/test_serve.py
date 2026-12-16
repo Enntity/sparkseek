@@ -33,16 +33,19 @@ class LaunchContract(unittest.TestCase):
                 '/usr/local/bin/spark', 'serve', MODEL, '--port', str(8894 + rank), '--no-tui',
                 '--model-name', 'sparkseek', '--rank', str(rank), '--world-size', '4',
                 '--ep-size', '4', '--tp-size', '1', '--master-addr', '192.0.2.17',
-                '--master-port', '29610', '--max-seq-len', '131072', '--max-num-seqs', '16',
+                '--master-port', '29610', '--max-seq-len', '1048576', '--max-num-seqs', '16',
                 '--max-batch-size', '16', '--max-prefill-tokens', '32768',
-                '--tool-call-parser', 'deepseek_v41', '--enable-prefix-caching',
+                '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
+                '--request-timeout', '0', '--enable-prefix-caching',
                 '--speculative', '--num-drafts', '7'])
             engine = {key: value for key, value in env.items() if key.startswith(('ATLAS_', 'NCCL_'))}
             self.assertEqual(engine, {
                 'ATLAS_DSV41_ROWS': '32768', 'ATLAS_DSV41_PDL': '1', 'ATLAS_GLM_CMD_RDMA': '1',
                 'ATLAS_PLE_FAULT_POOL': '1', 'ATLAS_EP_PROTOCOL': 'v2',
                 'ATLAS_MARCONI_EXACT': '1', 'ATLAS_EXACT_DIRECT': '1',
-                'ATLAS_MARCONI_PREFILL_ONLY': '1', 'ATLAS_DECODE_SHARE_MAX_CHUNK': '8192',
+                'ATLAS_MARCONI_PREFILL_ONLY': '1', 'ATLAS_GLM_PC_EVICT': '1',
+                'ATLAS_GLM_PC_BRANCH': '1', 'ATLAS_GLM_PC_BRANCH_MIN': '2048',
+                'ATLAS_MAX_BODY_BYTES': '268435456', 'ATLAS_DECODE_SHARE_MAX_CHUNK': '8192',
                 'ATLAS_DECODE_TIME_SHARE': '0.03', 'ATLAS_PREFILL_BURST': '1',
                 'ATLAS_PREFILL_CODISPATCH': '1', 'ATLAS_PREFILL_CODISPATCH_SETTLE_MS': '3',
                 'ATLAS_PREFILL_CODISPATCH_WINDOW_MS': '20',
@@ -77,7 +80,8 @@ class LaunchContract(unittest.TestCase):
                     'ATLAS_MTP_DCUT_RATIO', 'ATLAS_DSV41_COPY_MATCH',
                     'ATLAS_DSV41_COPY_REPLY_MATCH', 'ATLAS_MTP_K_LADDER'):
             self.assertNotIn(key, env)
-        self.assertEqual(argv[-3:], ['--tool-call-parser', 'deepseek_v41', '--enable-prefix-caching'])
+        self.assertEqual(argv[-7:], ['--tool-call-parser', 'deepseek_v41', '--tool-max-tokens',
+                                     '65536', '--request-timeout', '0', '--enable-prefix-caching'])
 
     def test_options_reach_the_command_line_and_the_environment(self):
         argv, env = serve.launch(environment(
@@ -119,7 +123,7 @@ class LaunchContract(unittest.TestCase):
 class Options(unittest.TestCase):
     def test_defaults(self):
         self.assertEqual(serve.options({}), {'sparks': 4, 'drafts': 7, 'prefill_rows': 32768,
-                                             'context': 131072, 'port': 8894})
+                                             'context': 1048576, 'port': 8894})
         # An empty value is the default, as an unset one.
         self.assertEqual(serve.options({'SPARKSEEK_DRAFTS': ''})['drafts'], 7)
 

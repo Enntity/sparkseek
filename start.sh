@@ -16,7 +16,7 @@
 #   --sparks N          Sparks serving together (SPARKS; 4, the only number served so far)
 #   --drafts N          tokens the draft head proposes a step; 0 turns it off (DRAFTS; 7)
 #   --prefill-rows N    rows a prefill pass runs together, 8192, 16384 or 32768 (PREFILL_ROWS; 32768)
-#   --context N         the longest sequence, in tokens (CONTEXT; 131072)
+#   --context N         the longest sequence, in tokens (CONTEXT; 1048576)
 #   --port N            the API's port on rank 0 (PORT; 8894)
 #
 # Adapted from SparkGLM's start.sh (AGPL-3.0-only).
@@ -26,7 +26,7 @@ if [[ ${1:-} == --version ]]; then exec python3 install/serve.py --version; fi
 usage() { sed -n '6,20p' "$0" >&2; exit 2; }
 if [[ -f .env ]]; then set -a; . ./.env; set +a; fi
 SPARKS=${SPARKS:-4} DRAFTS=${DRAFTS:-7} PREFILL_ROWS=${PREFILL_ROWS:-32768}
-CONTEXT=${CONTEXT:-131072} PORT=${PORT:-8894}
+CONTEXT=${CONTEXT:-1048576} PORT=${PORT:-8894}
 words=()
 while (($#)); do
   case $1 in

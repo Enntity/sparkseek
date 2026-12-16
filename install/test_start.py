@@ -112,7 +112,7 @@ class FourSparks(unittest.TestCase):
         for call in result.runs:
             for name, value in (('MASTER_ADDR', '192.0.2.17'), ('MASTER_PORT', '29610'),
                                 ('MODEL_PATH', str(release)), ('SPARKSEEK_DRAFTS', '7'),
-                                ('SPARKSEEK_PREFILL_ROWS', '32768'), ('SPARKSEEK_CONTEXT', '131072'),
+                                ('SPARKSEEK_PREFILL_ROWS', '32768'), ('SPARKSEEK_CONTEXT', '1048576'),
                                 ('SPARKSEEK_PORT', '8894')):
                 self.assertEqual(setting(call, name), value)
             self.assertTrue(call.endswith(' test-image'))

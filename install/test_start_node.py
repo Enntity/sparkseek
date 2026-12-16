@@ -58,7 +58,7 @@ class NodeLaunch(unittest.TestCase):
                              f'-e FABRIC_LEFT_HCA={LEFT} ', f'-e FABRIC_RIGHT_HCA={RIGHT} ',
                              f'-e MODEL_PATH={checkpoint} ', '-e SERVED_MODEL_NAME=sparkseek ',
                              '-e SPARKSEEK_DRAFTS=7 ', '-e SPARKSEEK_PREFILL_ROWS=32768 ',
-                             '-e SPARKSEEK_CONTEXT=131072 ', '-e SPARKSEEK_PORT=8894 ',
+                             '-e SPARKSEEK_CONTEXT=1048576 ', '-e SPARKSEEK_PORT=8894 ',
                              f'--mount type=bind,src={checkpoint},dst={checkpoint},readonly '):
                     self.assertIn(want, call)
                 self.assertTrue(call.endswith(' img '), call)

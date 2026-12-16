@@ -19,8 +19,8 @@ class VersionQueries(unittest.TestCase):
         self.assertEqual(pin['repository'], 'https://github.com/Enntity/atlas.git')
         self.assertEqual(pin['branch'], 'upstream/deepseek-v41-flash-1214')
         self.assertEqual(pin['kernel_target'], 'deepseek-v4.1-flash')
-        self.assertEqual(pin['commit'], '7584cb69f6438f815e43a5d78857ec933c84048c')
-        self.assertEqual(pin['tree'], '7528f7476bbf91947e3ac7860a43d1864f27b81a')
+        self.assertEqual(pin['commit'], 'd91846f290af8bfe7db63eb2b77cf28ac83dafe4')
+        self.assertEqual(pin['tree'], '2ae1b59870078dd32994274ba67becb18985b050')
         self.assertIn('Three Sparks are not served yet', pin['note'])
 
     def test_the_served_checkpoint_is_the_release_as_published(self):

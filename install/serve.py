@@ -18,7 +18,7 @@ RANKS = 4
 MAX_CONTEXT = 1048576  # the model's window
 MAX_DRAFTS = 15        # the most drafts the engine verifies in a step
 DEFAULTS = {'SPARKSEEK_SPARKS': '4', 'SPARKSEEK_DRAFTS': '7', 'SPARKSEEK_PREFILL_ROWS': '32768',
-            'SPARKSEEK_CONTEXT': '131072', 'SPARKSEEK_PORT': '8894'}
+            'SPARKSEEK_CONTEXT': '1048576', 'SPARKSEEK_PORT': '8894'}
 DEVICE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*')
 
 # The ring between the four ranks, as SparkGLM's four-Spark profile sets it.
@@ -55,6 +55,10 @@ MODEL = {
     'ATLAS_MARCONI_EXACT': '1',
     'ATLAS_EXACT_DIRECT': '1',
     'ATLAS_MARCONI_PREFILL_ONLY': '1',
+    'ATLAS_GLM_PC_EVICT': '1',
+    'ATLAS_GLM_PC_BRANCH': '1',
+    'ATLAS_GLM_PC_BRANCH_MIN': '2048',
+    'ATLAS_MAX_BODY_BYTES': '268435456',
     'ATLAS_DECODE_SHARE_MAX_CHUNK': '8192',
     'ATLAS_DECODE_TIME_SHARE': '0.03',
     'ATLAS_PREFILL_BURST': '1',
@@ -160,7 +164,8 @@ def launch(environ):
             '--max-seq-len', str(chosen['context']),
             '--max-num-seqs', '16', '--max-batch-size', '16',
             '--max-prefill-tokens', str(chosen['prefill_rows']),
-            '--tool-call-parser', 'deepseek_v41', '--enable-prefix-caching']
+            '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
+            '--request-timeout', '0', '--enable-prefix-caching']
     if chosen['drafts']:
         d = chosen['drafts']
         ladder = f'1:{d},2:{min(d, 5)},4:{min(d, 5)},8:{min(d, 5)},16:{min(d, 2)}'

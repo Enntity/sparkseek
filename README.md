@@ -10,18 +10,19 @@ of [SparkGLM](https://github.com/Enntity/sparkglm) and
 a pinned engine, weights loaded as published unless an option says otherwise,
 and receipts for every claim.
 
-**Status: v0.4.1 serves DeepSeek-V4.1-Flash-1214 lossless as published on four
+**Status: v0.4.2 serves DeepSeek-V4.1-Flash-1214 lossless as published on four
 Sparks — #1 on [SparkModelBench](https://github.com/Enntity/sparkmodelbench)
 at `93.1 / 100` SparkIndex** (+16.0 points over #2 Flare at `77.1`, +17.8 over
 #3 dsgb10 at `75.3`). `./start.sh` prepares the pinned engine
-(`7584cb69`, [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529))
+(`d91846f2`, [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529))
 and serves the full 1214 release over a four-Spark ConnectX-7 RDMA ring with
-1M-token context support, 32K CED prefill with exact Marconi prefix caching,
+1M-token default context (2M+ token KV pool), 32K CED prefill with chain-aware
+exact Marconi prefix caching (4 GiB aux budget + branch-point checkpoints),
 fused SM121 L1/L3 decode and wide MoE kernels, Markov speculative tree drafting
 with 0-ULP FP8 certified HeadPick, piecewise single- and multi-sequence CUDA
 graphs, multi-rank batched short-prompt prefill, native ViT vision, DSML tool
-calling, and adaptive copy speculation. Three Sparks are
-[not served yet](#three-sparks).
+calling (65K default tool output cap), and adaptive copy speculation. Three
+Sparks are [not served yet](#three-sparks).
 
 ![SparkSeek v0.4.0 vs Flare on SparkModelBench v2 (4x DGX Spark)](docs/sparkseek-vs-flare.png)
 
@@ -127,7 +128,7 @@ Each is a `start.sh` option and a line in `.env`; the command line wins.
 | `--sparks N` | `SPARKS` | 4 | Sparks serving together. Only 4 is served so far. |
 | `--drafts N` | `DRAFTS` | 7 | Tokens the release's draft head proposes each step (plus Markov tree speculation), 0 to 15. 0 turns the draft head off. |
 | `--prefill-rows N` | `PREFILL_ROWS` | 32768 | Rows a prefill pass runs together: 8192, 16384 or 32768. Default 32768 fits cleanly per 128 GB Spark at `--drafts 7` and 16 concurrent slots (even up to 1M context). |
-| `--context N` | `CONTEXT` | 131072 | The longest sequence, prompt and reply, in tokens; at most the model's 1,048,576. |
+| `--context N` | `CONTEXT` | 1048576 | The longest sequence, prompt and reply, in tokens; at most the model's 1,048,576. |
 | `--port N` | `PORT` | 8894 | The API's port on rank 0. Rank R also listens on this port + R, on its own loopback. |
 
 [`.env.example`](.env.example) lists the rest: where the weights live, the
