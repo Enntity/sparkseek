@@ -36,14 +36,21 @@ class LaunchContract(unittest.TestCase):
                 '--master-port', '29610', '--max-seq-len', '131072', '--max-num-seqs', '16',
                 '--max-batch-size', '16', '--max-prefill-tokens', '32768',
                 '--tool-call-parser', 'deepseek_v41', '--enable-prefix-caching',
-                '--speculative', '--num-drafts', '5'])
+                '--speculative', '--num-drafts', '7'])
             engine = {key: value for key, value in env.items() if key.startswith(('ATLAS_', 'NCCL_'))}
             self.assertEqual(engine, {
                 'ATLAS_DSV41_ROWS': '32768', 'ATLAS_DSV41_PDL': '1', 'ATLAS_GLM_CMD_RDMA': '1',
                 'ATLAS_PLE_FAULT_POOL': '1', 'ATLAS_EP_PROTOCOL': 'v2',
-                'ATLAS_DSV41_DRAFT': '1', 'ATLAS_MTP_MAX_SEQS': '16',
+                'ATLAS_MARCONI_EXACT': '1', 'ATLAS_EXACT_DIRECT': '1',
+                'ATLAS_MARCONI_PREFILL_ONLY': '1', 'ATLAS_DECODE_SHARE_MAX_CHUNK': '8192',
+                'ATLAS_DECODE_TIME_SHARE': '0.03', 'ATLAS_PREFILL_BURST': '1',
+                'ATLAS_PREFILL_CODISPATCH': '1', 'ATLAS_PREFILL_CODISPATCH_SETTLE_MS': '3',
+                'ATLAS_PREFILL_CODISPATCH_WINDOW_MS': '20',
+                'ATLAS_DSV41_DRAFT': '1', 'ATLAS_DFLASH_TREE': '16', 'ATLAS_MTP_MAX_SEQS': '16',
                 'ATLAS_MTP_DFLASH_CTX_SCOPED': '1', 'ATLAS_MTP_GATE_FORCE': '1',
-                'ATLAS_MTP_K_LADDER': '1:5,4:5,8:5,16:5',
+                'ATLAS_MTP_DCUT_RATIO': '0.75', 'ATLAS_DSV41_COPY_MATCH': '6',
+                'ATLAS_DSV41_COPY_REPLY_MATCH': '8',
+                'ATLAS_MTP_K_LADDER': '1:7,2:5,4:5,8:5,16:2',
                 'ATLAS_RDMA_ALLREDUCE': '1', 'ATLAS_RDMA_ONESHOT': '1',
                 'ATLAS_RDMA_ONESHOT_MAX': '8388544', 'ATLAS_RDMA_ONESHOT_SM_STAGE': '1',
                 'ATLAS_RDMA_ONESHOT_STRIPE_MIN': '16384', 'ATLAS_RDMA_PAIR_CHAIN': '1',
@@ -61,11 +68,14 @@ class LaunchContract(unittest.TestCase):
 
     def test_no_drafts_leaves_the_draft_head_and_its_switches_out(self):
         argv, env = serve.launch(environment(SPARKSEEK_DRAFTS='0', ATLAS_DSV41_DRAFT='1',
-                                             ATLAS_NO_MTP_K_LADDER='0', ATLAS_MTP_GATE_FORCE='1'))
+                                             ATLAS_NO_MTP_K_LADDER='0', ATLAS_MTP_GATE_FORCE='1',
+                                             ATLAS_DFLASH_TREE='16'))
         self.assertNotIn('--speculative', argv)
         self.assertNotIn('--num-drafts', argv)
-        for key in ('ATLAS_DSV41_DRAFT', 'ATLAS_NO_MTP_K_LADDER', 'ATLAS_MTP_MAX_SEQS',
-                    'ATLAS_MTP_DFLASH_CTX_SCOPED', 'ATLAS_MTP_GATE_FORCE', 'ATLAS_MTP_K_LADDER'):
+        for key in ('ATLAS_DSV41_DRAFT', 'ATLAS_DFLASH_TREE', 'ATLAS_NO_MTP_K_LADDER',
+                    'ATLAS_MTP_MAX_SEQS', 'ATLAS_MTP_DFLASH_CTX_SCOPED', 'ATLAS_MTP_GATE_FORCE',
+                    'ATLAS_MTP_DCUT_RATIO', 'ATLAS_DSV41_COPY_MATCH',
+                    'ATLAS_DSV41_COPY_REPLY_MATCH', 'ATLAS_MTP_K_LADDER'):
             self.assertNotIn(key, env)
         self.assertEqual(argv[-3:], ['--tool-call-parser', 'deepseek_v41', '--enable-prefix-caching'])
 
@@ -75,7 +85,7 @@ class LaunchContract(unittest.TestCase):
             SPARKSEEK_CONTEXT='65536', SPARKSEEK_PORT='9000'))
         value = lambda flag: argv[argv.index(flag) + 1]
         self.assertEqual(value('--num-drafts'), '3')
-        self.assertEqual(env['ATLAS_MTP_K_LADDER'], '1:3,4:3,8:3,16:3')
+        self.assertEqual(env['ATLAS_MTP_K_LADDER'], '1:3,2:3,4:3,8:3,16:2')
         self.assertEqual(value('--max-prefill-tokens'), '16384')
         self.assertEqual(env['ATLAS_DSV41_ROWS'], '16384')
         self.assertEqual(value('--max-seq-len'), '65536')
@@ -108,10 +118,10 @@ class LaunchContract(unittest.TestCase):
 
 class Options(unittest.TestCase):
     def test_defaults(self):
-        self.assertEqual(serve.options({}), {'sparks': 4, 'drafts': 5, 'prefill_rows': 32768,
+        self.assertEqual(serve.options({}), {'sparks': 4, 'drafts': 7, 'prefill_rows': 32768,
                                              'context': 131072, 'port': 8894})
         # An empty value is the default, as an unset one.
-        self.assertEqual(serve.options({'SPARKSEEK_DRAFTS': ''})['drafts'], 5)
+        self.assertEqual(serve.options({'SPARKSEEK_DRAFTS': ''})['drafts'], 7)
 
     def test_three_sparks_are_refused_with_the_reason(self):
         with self.assertRaises(ValueError) as refusal:

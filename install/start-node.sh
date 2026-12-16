@@ -23,7 +23,7 @@ usage: start-node.sh --rank 0-3 --leader-address IP --fabric-interface IFACE
   --checkpoint       the directory holding DeepSeek-V4.1-Flash-1214 as published;
                      mounted read-only at the same path
   --image            the image tag, install/build.sh --tag
-  --drafts           tokens the release's draft head proposes a step (default 5);
+  --drafts           tokens the release's draft head proposes a step (default 7);
                      0 turns it off; the same on every rank
   --prefill-rows     rows a prefill pass runs together (default 32768)
   --context          the longest sequence, in tokens (default 131072)
@@ -33,7 +33,7 @@ EOF
   exit 2
 }
 rank="" leader="" iface="" left_hca="" right_hca="" checkpoint="" image=""
-drafts=5 rows=32768 context=131072 port=8894
+drafts=7 rows=32768 context=131072 port=8894
 cache="$HOME/.cache/atlas-cuda" name=""
 while [[ $# -gt 0 ]]; do
   [[ $# -ge 2 ]] || usage

@@ -17,7 +17,7 @@ import sys
 RANKS = 4
 MAX_CONTEXT = 1048576  # the model's window
 MAX_DRAFTS = 15        # the most drafts the engine verifies in a step
-DEFAULTS = {'SPARKSEEK_SPARKS': '4', 'SPARKSEEK_DRAFTS': '5', 'SPARKSEEK_PREFILL_ROWS': '32768',
+DEFAULTS = {'SPARKSEEK_SPARKS': '4', 'SPARKSEEK_DRAFTS': '7', 'SPARKSEEK_PREFILL_ROWS': '32768',
             'SPARKSEEK_CONTEXT': '131072', 'SPARKSEEK_PORT': '8894'}
 DEVICE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*')
 
@@ -45,21 +45,35 @@ NCCL = {
 }
 # On every rank: a decode step's kernels launched with programmatic dependent
 # launch, the ranks' commands over the RDMA ring, Engram row faults read by
-# standing workers, and v2 multi-rank protocol for batched/prefix-cached serving.
+# standing workers, v2 multi-rank protocol, exact Marconi prefix-cache replay,
+# and bounded decode-share / co-dispatched prefill burst scheduling.
 MODEL = {
     'ATLAS_DSV41_PDL': '1',
     'ATLAS_GLM_CMD_RDMA': '1',
     'ATLAS_PLE_FAULT_POOL': '1',
     'ATLAS_EP_PROTOCOL': 'v2',
+    'ATLAS_MARCONI_EXACT': '1',
+    'ATLAS_EXACT_DIRECT': '1',
+    'ATLAS_MARCONI_PREFILL_ONLY': '1',
+    'ATLAS_DECODE_SHARE_MAX_CHUNK': '8192',
+    'ATLAS_DECODE_TIME_SHARE': '0.03',
+    'ATLAS_PREFILL_BURST': '1',
+    'ATLAS_PREFILL_CODISPATCH': '1',
+    'ATLAS_PREFILL_CODISPATCH_SETTLE_MS': '3',
+    'ATLAS_PREFILL_CODISPATCH_WINDOW_MS': '20',
 }
 # The release's draft head, a part of it on every rank, proposing --num-drafts
-# tokens every step across up to 16 concurrent sequences. Left out when drafts
-# are off (--drafts 0).
+# tokens (plus Markov tree speculation and adaptive copy drafts) across up to
+# 16 concurrent sequences. Left out when drafts are off (--drafts 0).
 DRAFT = {
     'ATLAS_DSV41_DRAFT': '1',
+    'ATLAS_DFLASH_TREE': '16',
     'ATLAS_MTP_MAX_SEQS': '16',
     'ATLAS_MTP_DFLASH_CTX_SCOPED': '1',
     'ATLAS_MTP_GATE_FORCE': '1',
+    'ATLAS_MTP_DCUT_RATIO': '0.75',
+    'ATLAS_DSV41_COPY_MATCH': '6',
+    'ATLAS_DSV41_COPY_REPLY_MATCH': '8',
 }
 
 
@@ -149,7 +163,8 @@ def launch(environ):
             '--tool-call-parser', 'deepseek_v41', '--enable-prefix-caching']
     if chosen['drafts']:
         d = chosen['drafts']
-        env.update(DRAFT, ATLAS_MTP_K_LADDER=f'1:{d},4:{d},8:{d},16:{d}')
+        ladder = f'1:{d},2:{min(d, 5)},4:{min(d, 5)},8:{min(d, 5)},16:{min(d, 2)}'
+        env.update(DRAFT, ATLAS_MTP_K_LADDER=ladder)
         argv += ['--speculative', '--num-drafts', str(d)]
     return argv, env
 

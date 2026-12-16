@@ -4,17 +4,24 @@
 SparkSeek serves DeepSeek-V4.1-Flash-1214 with
 [Atlas](https://github.com/Enntity/atlas), like SparkGLM and SparkQwen. This
 page records what Atlas already has, what V4.1 needs that it does not, and the
-order the work lands in. Status as of 2026-12-15: the pinned engine
-(`install/atlas-source.json`, commit `d742c6fb`, branch
-`upstream/deepseek-v41-flash-1214`) loads DeepSeek's 1214 release lossless as
-published and serves it on four Sparks: 32,768-row CED prefill (8,192 / 16,384 /
-32,768) with Marconi prefix caching, SM121 `mxf8f6f4` L1/L3 decode and wide MoE
-kernels (`17 <= M <= 128`), 1-launch multi-sequence batched sparse attention,
-piecewise layer and single-graph DSpark CUDA graphs, batched speculative and
-plain multi-sequence decode up to 16 sequences, adaptive copy speculation,
-native ViT vision with VL routing bias and Engram VL masking, `deepseek_v41`
-DSML tool calling, and Engram tables read from each Spark's NVMe through an
-async-event row cache. A greedy step picks its token from an L1-tiled FP8 copy
+order the work lands in. Status as of 2026-12-15 (`v0.4.0`): the pinned engine
+(`install/atlas-source.json`, commit `1f5079ae`, branch
+`upstream/deepseek-v41-flash-1214`,
+[Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529)) loads
+DeepSeek's 1214 release lossless as published and serves it on four Sparks:
+32,768-row CED prefill (8,192 / 16,384 / 32,768) with exact Marconi prefix
+caching (up to 819.1K tok/s warm replay at 262K), fused SM121 `mxf8f6f4` L1/L3
+decode and wide MoE kernels (`17 <= M <= 128`), fused RDMA oneshot
+ReduceScatter + relay fast path, 1-launch multi-sequence batched sparse
+attention, piecewise single- and multi-sequence layer CUDA graphs plus a
+single-graph DSpark draft body, Markov speculative tree drafting and
+verification with expected-rate draft cut, multi-rank batched short-prompt
+prefill (`prefill_multi`), batched speculative and plain multi-sequence decode
+up to 16 sequences, adaptive copy speculation, zero-flag GB10 defaults
+(`dsv41_defaults.rs`), native ViT vision with VL routing bias and Engram VL
+masking, `deepseek_v41` DSML tool calling, full prompt-logprob fidelity, and
+Engram tables read from each Spark's NVMe through an async-event fault-pool row
+cache. A greedy step picks its token from a 0-ULP certified L1-tiled FP8 copy
 of the head (even when `--drafts 0`) and reads the head itself only for the
 tokens the copy cannot rule out, which gives the exact token the whole head
 would. Three Sparks are not served: the weights are split four ways

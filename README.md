@@ -1,4 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
+![SparkSeek v0.4.0 — DeepSeek-V4.1-Flash-1214 on four NVIDIA DGX Sparks](docs/banner.png)
+
 # SparkSeek
 
 DeepSeek-V4.1-Flash-1214 on NVIDIA DGX Sparks, served by the
@@ -8,39 +10,51 @@ of [SparkGLM](https://github.com/Enntity/sparkglm) and
 a pinned engine, weights loaded as published unless an option says otherwise,
 and receipts for every claim.
 
-**Status: serves DeepSeek-V4.1-Flash-1214 on four Sparks.** `./start.sh`
-prepares the pinned engine and serves DeepSeek's 1214 release lossless as
-published on four Sparks joined in an RDMA ring: 32K CED prefill with Marconi
-prefix caching, SM121 L1/L3 decode and wide MoE kernels, piecewise CUDA graphs,
-batched speculative and plain multi-sequence decode up to 16 concurrent
-sequences, native ViT vision, DSML tool calling, and adaptive copy speculation.
-Three Sparks are [not served yet](#three-sparks).
+**Status: v0.4.0 serves DeepSeek-V4.1-Flash-1214 lossless as published on four
+Sparks — #1 on [SparkModelBench](https://github.com/Enntity/sparkmodelbench)
+at `93.1 / 100` SparkIndex** (+16.0 points over #2 Flare at `77.1`, +17.8 over
+#3 dsgb10 at `75.3`). `./start.sh` prepares the pinned engine
+(`1f5079ae`, [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529))
+and serves the full 1214 release over a four-Spark ConnectX-7 RDMA ring with
+1M-token context support, 32K CED prefill with exact Marconi prefix caching,
+fused SM121 L1/L3 decode and wide MoE kernels, Markov speculative tree drafting
+with 0-ULP FP8 certified HeadPick, piecewise single- and multi-sequence CUDA
+graphs, multi-rank batched short-prompt prefill, native ViT vision, DSML tool
+calling, and adaptive copy speculation. Three Sparks are
+[not served yet](#three-sparks).
 
-Measured on four Sparks through the pinned `start.sh` launch contract
-([2026-12-15 receipt](results/2026-12-15-four-sparks-1214/RESULT.md), three
-runs each at defaults unless noted):
+![SparkSeek v0.4.0 vs Flare on SparkModelBench v2 (4x DGX Spark)](docs/sparkseek-vs-flare.png)
 
-- **Cold 32,000-token prefill** (Marconi prefix caching on, `--prefill-rows 32768`):
-  4.04, 3.80, 3.80 s (**7,924 to 8,426 tok/s**) with `--drafts 5`; 3.99, 3.80,
-  3.82 s (8,025 to 8,412 tok/s) with `--drafts 0`.
-- **Warm 32,000-token Marconi hit** (31,984 tokens cached): 0.202 s
-  (**158,801 tok/s**, TTFT 197.2 ms); 29,229-token needle cold vs warm
-  bit-exact (3.539 s -> 0.282 s).
-- **Single-stream decode** (`--drafts 5`): 58.1 to 60.6 tok/s on Prose,
-  **106.1 to 112.1 tok/s** on Python, **98.9 to 105.6 tok/s** on JSON, and
-  **342.4 to 372.1 tok/s** on a 1,024-token verbatim file rewrite (copy
-  speculation); 43.7 to 46.7 tok/s with `--drafts 0`. Greedy 64-token
-  continuations at 32K and 9K are bit-exact across `--drafts 5`, `--drafts 0`,
-  and `0.2.0`.
-- **Concurrent decode** (256 tokens/request, up to C=16): **130.39** (C=4),
-  **155.91** (C=8), and **218.09 agg tok/s** (C=16) on distinct Prose;
-  **160.62** (C=4), **226.27** (C=8), and **319.97 agg tok/s** (C=16,
-  20.84 tok/s/req) on distinct Code. Plain (`--drafts 0`) reaches 103.84 (C=4),
-  153.82 (C=8), and 210.37 agg tok/s (C=16).
-- **Multimodal and tools**: native ViT vision (`carrots.jpeg` TTFT 375.9 ms,
-  `corn.jpeg` TTFT 228.8 ms) and `deepseek_v41` DSML tool calling.
+Measured on four Sparks on the full 7-lane non-portable
+[SparkModelBench v2 receipt](results/2026-12-15-sparkmodelbench-v040/RESULT.md)
+(published run `deepseek-v41-flash-1214-sparkseek-v040-tp4`, lossless native
+weights, 1M context, baked GB10 defaults):
 
-Prior receipts: [2026-12-14 (`0.2.0`)](results/2026-12-14-four-sparks-1214/RESULT.md),
+- **SparkIndex composite (`93.1 / 100`, #1)**: Quality & Gates `21.7/25`
+  (`10/12` RigMark Quality, `15/15` decode gates), Fidelity & Needles `20.0/20`,
+  Prefill `15.0/15`, Staggered C4 `19.0/20`, Decode `9.6/12`, Concurrency `7.9/8`.
+- **Fidelity & long-context needles (`20.0 / 20`)**: **24/24** 2-hop needles
+  from 16K to 131K in `91.12 s` (faster than Flare's `92.08 s`) and exact
+  prompt logprobs (**1.29552** short NLL, **0.55425** 32K NLL, 0 non-finite).
+- **Prefill & exact Marconi replay (`15.0 / 15`)**: cold prefill sustains
+  **8,419 tok/s** (8K), **9,756 tok/s** (32K), **9,867 tok/s** (64K),
+  **9,604 tok/s** (131K), and **8,729 tok/s** (262K); warm Marconi exact replay
+  hits **96.5K** (8K, `0.09 s`), **288.7K** (32K, `0.11 s`), **466.1K** (64K,
+  `0.14 s`), **662.6K** (131K, `0.20 s`), and **819.1K tok/s** at 262K
+  (`0.32 s`, **93.8×** over cold).
+- **Decode (`--drafts 7`, tree spec + 0-ULP HeadPick)**: **109.14 tok/s** Code
+  (peak 130.8 tok/s), **70.09 tok/s** Prose, and **151.65 tok/s** Structured;
+  all 15/15 RigMark decode gates passed.
+- **Concurrency & Staggered C4**: **81.09 / 86.16** (C=1), **117.49 / 64.04**
+  (C=2), **179.57 / 50.25** (C=4, TTFT `0.35 s`), and **247.71 / 34.84** agg /
+  per-stream tok/s at C=8 (TTFT `0.54 s`); Staggered C4 completes in **18.65 s**
+  median wall with **1.83 s** longest visible gap (`<= 2.0 s`, 100% completion).
+- **Multimodal, tools, and C=16**: native ViT vision, `deepseek_v41` DSML tool
+  calling, copy speculation up to 372 tok/s on verbatim file rewrites, and
+  batched multi-sequence serving up to C=16 ([`0.3.0` receipt](results/2026-12-15-four-sparks-1214/RESULT.md)).
+
+Prior receipts: [2026-12-15 (`0.3.0`)](results/2026-12-15-four-sparks-1214/RESULT.md),
+[2026-12-14 (`0.2.0`)](results/2026-12-14-four-sparks-1214/RESULT.md),
 [2026-11-19](results/2026-11-19-four-sparks-head-pick/RESULT.md), and
 [2026-11-17](results/2026-11-17-four-sparks-base/RESULT.md).
 
@@ -111,8 +125,8 @@ Each is a `start.sh` option and a line in `.env`; the command line wins.
 | Option | `.env` | Default | |
 |---|---|---|---|
 | `--sparks N` | `SPARKS` | 4 | Sparks serving together. Only 4 is served so far. |
-| `--drafts N` | `DRAFTS` | 5 | Tokens the release's draft head proposes each step, 0 to 15. 0 turns the draft head off. |
-| `--prefill-rows N` | `PREFILL_ROWS` | 32768 | Rows a prefill pass runs together: 8192, 16384 or 32768. Default 32768 fits with 16–20 GiB free unified memory per 128 GB Spark at `--drafts 5` and 16 concurrent slots. |
+| `--drafts N` | `DRAFTS` | 7 | Tokens the release's draft head proposes each step (plus Markov tree speculation), 0 to 15. 0 turns the draft head off. |
+| `--prefill-rows N` | `PREFILL_ROWS` | 32768 | Rows a prefill pass runs together: 8192, 16384 or 32768. Default 32768 fits cleanly per 128 GB Spark at `--drafts 7` and 16 concurrent slots (even up to 1M context). |
 | `--context N` | `CONTEXT` | 131072 | The longest sequence, prompt and reply, in tokens; at most the model's 1,048,576. |
 | `--port N` | `PORT` | 8894 | The API's port on rank 0. Rank R also listens on this port + R, on its own loopback. |
 
