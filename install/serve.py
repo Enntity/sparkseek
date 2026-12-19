@@ -75,13 +75,13 @@ MODEL = {
     'ATLAS_GLM_CMD_RDMA': '1',
     'ATLAS_PLE_FAULT_POOL': '1',
     'ATLAS_EP_PROTOCOL': 'v2',
-    'ATLAS_MARCONI_EXACT': '1',
-    'ATLAS_EXACT_DIRECT': '1',
+    'ATLAS_MARCONI_PREFILL_ONLY': '1',
+    'ATLAS_PREFIX_SUBBLOCK': '0',
     'ATLAS_GLM_PC_EVICT': '1',
     'ATLAS_GLM_PC_BRANCH': '1',
     'ATLAS_GLM_PC_BRANCH_MIN': '512',
     'ATLAS_MAX_BODY_BYTES': '268435456',
-    'ATLAS_DECODE_SHARE_MAX_CHUNK': '6144',
+    'ATLAS_DECODE_SHARE_MAX_CHUNK': '10240',
     'ATLAS_DECODE_TIME_SHARE': '0.05',
     'ATLAS_PREFILL_BURST': '1',
     'ATLAS_PREFILL_CODISPATCH': '1',
@@ -218,7 +218,7 @@ def launch(environ):
              '--ssm-cache-slots', '256']
     if chosen['drafts']:
         d = chosen['drafts']
-        ladder = f'1:{d},2:{min(d, 5)},4:{min(d, 5)},8:{min(d, 5)},16:{min(d, 2)}'
+        ladder = f'1:{d},2:{d},4:{min(d, 6)},8:{min(d, 5)},16:{min(d, 2)}'
         env.update(DRAFT, ATLAS_MTP_K_LADDER=ladder)
         if sparks == 3:
             env.update(TP3_DRAFT)
