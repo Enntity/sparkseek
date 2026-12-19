@@ -48,7 +48,7 @@ NCCL = {
 # trim dead multi-channel Socket NCCL buffers, bound CUDA graph / Engram
 # pools, and stop glibc's 32 MiB dynamic mmap ratchet / 64 MiB arena hoarding.
 TP3_EXTRA = {
-    'ATLAS_DSV41_ENGRAM_CACHE_ROWS': '262144',
+    'ATLAS_DSV41_ENGRAM_CACHE_ROWS': '524288',
     'ATLAS_DSV41_GRAPH_MAX_GRAPHS': '128',
     'ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS': '256',
     'ATLAS_OOM_WATCHDOG_MB': '1024',
@@ -79,7 +79,7 @@ MODEL = {
     'ATLAS_EXACT_DIRECT': '1',
     'ATLAS_GLM_PC_EVICT': '1',
     'ATLAS_GLM_PC_BRANCH': '1',
-    'ATLAS_GLM_PC_BRANCH_MIN': '2048',
+    'ATLAS_GLM_PC_BRANCH_MIN': '512',
     'ATLAS_MAX_BODY_BYTES': '268435456',
     'ATLAS_DECODE_SHARE_MAX_CHUNK': '6144',
     'ATLAS_DECODE_TIME_SHARE': '0.05',
@@ -98,6 +98,8 @@ DRAFT = {
     'ATLAS_MTP_MAX_SEQS': '16',
     'ATLAS_MTP_DFLASH_CTX_SCOPED': '1',
     'ATLAS_MTP_GATE_FORCE': '1',
+    'ATLAS_MTP_SPEC_THINK': '1',
+    'ATLAS_STRICT_SPEC': '1',
     'ATLAS_MTP_DCUT_RATIO': '0.75',
     'ATLAS_DSV41_COPY_MATCH': '6',
     'ATLAS_DSV41_COPY_REPLY_MATCH': '8',
@@ -212,7 +214,8 @@ def launch(environ):
     argv += ['--vision-max-request-rows', '65536',
              '--vision-max-inflight-rows', '131072',
              '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
-             '--request-timeout', '0', '--enable-prefix-caching']
+             '--request-timeout', '0', '--enable-prefix-caching',
+             '--ssm-cache-slots', '256']
     if chosen['drafts']:
         d = chosen['drafts']
         ladder = f'1:{d},2:{min(d, 5)},4:{min(d, 5)},8:{min(d, 5)},16:{min(d, 2)}'

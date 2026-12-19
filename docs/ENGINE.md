@@ -4,8 +4,8 @@
 SparkSeek serves DeepSeek-V4.1-Flash-1214 with
 [Atlas](https://github.com/Enntity/atlas), like SparkGLM and SparkQwen. This
 page records what Atlas already has, what V4.1 needs that it does not, and the
-order the work lands in. Status as of 2026-12-19 (`v0.6.1`): the pinned engine
-(`install/atlas-source.json`, commit `5226990b0`, branch
+order the work lands in. Status as of 2026-12-19 (`v0.6.2`): the pinned engine
+(`install/atlas-source.json`, commit `d81f142be`, branch
 `upstream/deepseek-v41-flash-1214`,
 [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529)) loads
 DeepSeek's 1214 release lossless as published and serves it on **both three and
@@ -25,7 +25,9 @@ four Sparks**:
   prefill prefetch, uncompacted `mtp.*` draft scales, `43008/43136/43136` 0-ULP
   BF16-certified `HeadPick` and Markov draft head), bit-exact Token-Owner Engram
   prefill (`24×` less RDMA, `max_abs=0.0000` on Layer 1) + column-split decode
-  with 262K-slot NVMe row cache, `2,042 MiB/node` `DISPLAY_FRM` display carveout
+  with 512K-slot NVMe row cache, 256-slot Marconi tail+branch prefix cache
+  (1.5 GiB bounded host aux), speculative thinking (`ATLAS_MTP_SPEC_THINK=1`)
+  and strict-grammar decode (`ATLAS_STRICT_SPEC=1`), `2,042 MiB/node` `DISPLAY_FRM` display carveout
   NVML accounting, native FP4 compressed KV + MXFP4 indexer storage yielding
   **7,109,856** agreed live KV tokens (`444,366` blocks, `6.78×` 1M contexts),
   exact-hit direct Marconi resume (`0.009–0.014 s` replay at 8K–32K, `0.156 s`
