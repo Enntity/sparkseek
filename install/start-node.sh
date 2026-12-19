@@ -115,6 +115,20 @@ fi
   { echo "--checkpoint must be an absolute path without commas" >&2; exit 2; }
 [[ -f $checkpoint/config.json ]] || { echo "missing $checkpoint/config.json" >&2; exit 2; }
 checkpoint=$(realpath "$checkpoint")
+# If the checkpoint directory symlinks shards or config out of the directory
+# (e.g. Hugging Face hub blobs or split NVMe/USB storage), mount each external
+# target directory read-only at the same path so the links resolve in Docker.
+extra_mounts=()
+seen_mounts="|$checkpoint|"
+while IFS= read -r -d '' link; do
+  [[ -e $link ]] || continue
+  target=$(realpath "$link" 2>/dev/null) || continue
+  dir=$(dirname "$target")
+  [[ $dir == "$checkpoint" || $dir == "$checkpoint"/* || $seen_mounts == *"|$dir|"* ]] && continue
+  [[ $dir != *,* ]] || continue
+  seen_mounts+="$dir|"
+  extra_mounts+=(--mount "type=bind,src=$dir,dst=$dir,readonly")
+done < <(find "$checkpoint" -maxdepth 1 -type l -print0)
 mkdir -p "$cache"
 name=${name:-atlas-sparkseek-rank$rank}
 docker rm -f "$name" >/dev/null 2>&1 || true
@@ -123,6 +137,7 @@ docker run -d --name "$name" --restart no --network host --ipc host \
   --cap-add IPC_LOCK --cap-add SYS_NICE --ulimit memlock=-1:-1 \
   --security-opt no-new-privileges=true --stop-timeout 60 \
   --mount "type=bind,src=$checkpoint,dst=$checkpoint,readonly" \
+  ${extra_mounts[@]+"${extra_mounts[@]}"} \
   --mount "type=bind,src=$cache,dst=/atlas-cuda-cache" \
   -e NODE_RANK="$rank" -e MASTER_ADDR="$leader" -e MASTER_PORT=29610 \
   -e FABRIC_INTERFACE="$iface" -e FABRIC_LEFT_HCA="$left_hca" -e FABRIC_RIGHT_HCA="$right_hca" \

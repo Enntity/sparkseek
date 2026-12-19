@@ -108,6 +108,19 @@ class NodeLaunch(unittest.TestCase):
             run, calls = start('--sparks', '3', '--topology', 'ring', rank='3')
             self.assertEqual((run.returncode, calls), (2, []))
 
+    def test_symlinked_checkpoint_mounts_external_target_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkpoint, start = fake_node(root)
+            ext = (root/'external-store').resolve()
+            ext.mkdir()
+            (ext/'config.json').write_text('{}')
+            (checkpoint/'config.json').unlink()
+            (checkpoint/'config.json').symlink_to(ext/'config.json')
+            run, calls = start()
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn(f'--mount type=bind,src={ext},dst={ext},readonly ', calls[0] + ' ')
+
     def test_a_bad_launch_never_reaches_docker(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
