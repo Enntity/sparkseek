@@ -29,7 +29,7 @@ usage: start-node.sh --rank 0-3 --leader-address IP --fabric-interface IFACE
   --topology         RDMA fabric topology: ring or chain (default ring; chain is 3 Sparks only)
   --drafts           tokens the release's draft head proposes a step (default 7);
                      0 turns it off; the same on every rank
-  --prefill-rows     rows a prefill pass runs together (default 12288 on 3 Sparks, 32768 on 4)
+  --prefill-rows     rows a prefill pass runs together (default 32768)
   --context          the longest sequence, in tokens (default 1048576)
   --port             rank 0's API port (default 8894); rank R listens on PORT + R
   --cuda-cache       persistent CUDA JIT cache (default: ~/.cache/atlas-cuda)
@@ -65,7 +65,7 @@ done
 [[ $topology == ring || ($topology == chain && $sparks == 3) ]] || usage
 [[ $rank =~ ^[0-3]$ && $rank -lt $sparks && -n $leader && -n $checkpoint && -n $image ]] || usage
 if [[ -z $rows ]]; then
-  if [[ $sparks == 3 ]]; then rows=12288; else rows=32768; fi
+  rows=32768
 fi
 # The image checks their ranges (serve.py); here they only have to be numbers.
 for value in "$drafts" "$rows" "$context" "$port"; do
@@ -130,6 +130,9 @@ while IFS= read -r -d '' link; do
   extra_mounts+=(--mount "type=bind,src=$dir,dst=$dir,readonly")
 done < <(find "$checkpoint" -maxdepth 1 -type l -print0)
 mkdir -p "$cache"
+carveout_dir=${SPARKSEEK_CARVEOUT_DIR:-/tmp/atlas-carveout}
+mkdir -p "$carveout_dir"
+chmod 777 "$carveout_dir" 2>/dev/null || true
 name=${name:-atlas-sparkseek-rank$rank}
 docker rm -f "$name" >/dev/null 2>&1 || true
 docker run -d --name "$name" --restart no --network host --ipc host \
@@ -139,6 +142,7 @@ docker run -d --name "$name" --restart no --network host --ipc host \
   --mount "type=bind,src=$checkpoint,dst=$checkpoint,readonly" \
   ${extra_mounts[@]+"${extra_mounts[@]}"} \
   --mount "type=bind,src=$cache,dst=/atlas-cuda-cache" \
+  --mount "type=bind,src=$carveout_dir,dst=/run/atlas-carveout" \
   -e NODE_RANK="$rank" -e MASTER_ADDR="$leader" -e MASTER_PORT=29610 \
   -e FABRIC_INTERFACE="$iface" -e FABRIC_LEFT_HCA="$left_hca" -e FABRIC_RIGHT_HCA="$right_hca" \
   -e MODEL_PATH="$checkpoint" -e SERVED_MODEL_NAME=sparkseek \

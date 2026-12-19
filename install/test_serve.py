@@ -30,6 +30,8 @@ class LaunchContract(unittest.TestCase):
         for rank in range(4):
             argv, env = serve.launch(environment(NODE_RANK=str(rank)))
             self.assertEqual(argv, [
+                '/usr/local/bin/spark', 'display-carveout',
+                '--lock', '/run/atlas-carveout/display.lock', '--',
                 '/usr/local/bin/spark', 'serve', MODEL, '--port', str(8894 + rank), '--no-tui',
                 '--model-name', 'sparkseek', '--rank', str(rank), '--world-size', '4',
                 '--ep-size', '4', '--tp-size', '1', '--master-addr', '192.0.2.17',
@@ -44,7 +46,7 @@ class LaunchContract(unittest.TestCase):
                 'ATLAS_DSV41_ROWS': '32768', 'ATLAS_DSV41_PDL': '1', 'ATLAS_GLM_CMD_RDMA': '1',
                 'ATLAS_PLE_FAULT_POOL': '1', 'ATLAS_EP_PROTOCOL': 'v2',
                 'ATLAS_MARCONI_EXACT': '1', 'ATLAS_EXACT_DIRECT': '1',
-                'ATLAS_MARCONI_PREFILL_ONLY': '1', 'ATLAS_GLM_PC_EVICT': '1',
+                'ATLAS_GLM_PC_EVICT': '1',
                 'ATLAS_GLM_PC_BRANCH': '1', 'ATLAS_GLM_PC_BRANCH_MIN': '2048',
                 'ATLAS_MAX_BODY_BYTES': '268435456', 'ATLAS_DECODE_SHARE_MAX_CHUNK': '6144',
                 'ATLAS_DECODE_TIME_SHARE': '0.05', 'ATLAS_PREFILL_BURST': '1',
@@ -125,21 +127,26 @@ class LaunchContract(unittest.TestCase):
                     NODE_RANK=rank, SPARKSEEK_SPARKS='3', SPARKSEEK_TOPOLOGY='chain',
                     FABRIC_LEFT_HCA=left, FABRIC_RIGHT_HCA=right))
                 self.assertEqual(argv, [
+                    '/usr/local/bin/spark', 'display-carveout',
+                    '--lock', '/run/atlas-carveout/display.lock', '--',
                     '/usr/local/bin/spark', 'serve', MODEL, '--port', str(8894 + int(rank)), '--no-tui',
                     '--model-name', 'sparkseek', '--rank', rank, '--world-size', '3',
                     '--ep-size', '3', '--tp-size', '1', '--master-addr', '192.0.2.17',
                     '--master-port', '29610', '--max-seq-len', '1048576', '--max-num-seqs', '16',
-                    '--max-batch-size', '16', '--max-prefill-tokens', '12288',
+                    '--max-batch-size', '16', '--max-prefill-tokens', '32768',
                     '--gpu-memory-utilization', '0.99',
                     '--vision-max-request-rows', '65536', '--vision-max-inflight-rows', '131072',
                     '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
                     '--request-timeout', '0', '--enable-prefix-caching',
                     '--speculative', '--num-drafts', '7'])
                 self.assertEqual(env['ATLAS_RDMA_TOPOLOGY'], 'chain')
-                self.assertEqual(env['ATLAS_DSV41_ROWS'], '12288')
+                self.assertEqual(env['ATLAS_DSV41_ROWS'], '32768')
                 self.assertEqual(env['ATLAS_DSV41_ENGRAM_CACHE_ROWS'], '262144')
-                self.assertEqual(env['ATLAS_DSV41_GRAPH_MAX_GRAPHS'], '64')
-                self.assertEqual(env['ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS'], '160')
+                self.assertEqual(env['ATLAS_DSV41_GRAPH_MAX_GRAPHS'], '512')
+                self.assertEqual(env['ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS'], '1024')
+                self.assertEqual(env['ATLAS_DFLASH_TREE_COST'], '24.0,4.2,3.6,6.0')
+                self.assertEqual(env['ATLAS_DSV41_GATE_MS'], '24.0,4.2')
+                self.assertNotIn('ATLAS_MARCONI_PREFILL_ONLY', env)
                 self.assertEqual(env['ATLAS_OOM_WATCHDOG_MB'], '1024')
                 self.assertEqual(env['NCCL_MAX_NCHANNELS'], '1')
                 self.assertEqual(env['NCCL_BUFFSIZE'], '524288')
@@ -181,10 +188,10 @@ class Options(unittest.TestCase):
                                              'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
         self.assertEqual(serve.options({'SPARKSEEK_SPARKS': '3'}),
                          {'sparks': 3, 'topology': 'ring', 'drafts': 7,
-                          'prefill_rows': 12288, 'context': 1048576, 'port': 8894})
+                          'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
         self.assertEqual(serve.options({'SPARKSEEK_SPARKS': '3', 'SPARKSEEK_TOPOLOGY': 'chain'}),
                          {'sparks': 3, 'topology': 'chain', 'drafts': 7,
-                          'prefill_rows': 12288, 'context': 1048576, 'port': 8894})
+                          'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
         # An empty value is the default, as an unset one.
         self.assertEqual(serve.options({'SPARKSEEK_DRAFTS': ''})['drafts'], 7)
 
@@ -195,7 +202,7 @@ class Options(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'four Sparks require a closed ring'):
             serve.options({'SPARKSEEK_SPARKS': '4', 'SPARKSEEK_TOPOLOGY': 'chain'})
         with self.assertRaisesRegex(ValueError, 'on 3 Sparks'):
-            serve.options({'SPARKSEEK_SPARKS': '3', 'SPARKSEEK_PREFILL_ROWS': '32768'})
+            serve.options({'SPARKSEEK_SPARKS': '3', 'SPARKSEEK_PREFILL_ROWS': '65536'})
 
     def test_ranges(self):
         for key, good, bad in [

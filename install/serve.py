@@ -17,8 +17,8 @@ import sys
 SUPPORTED_RANKS = (3, 4)
 MAX_CONTEXT = 1048576  # the model's window
 MAX_DRAFTS = 15        # the most drafts the engine verifies in a step
-DEFAULT_ROWS = {3: '12288', 4: '32768'}
-ALLOWED_ROWS = {3: (8192, 12288, 16384), 4: (8192, 12288, 16384, 32768)}
+DEFAULT_ROWS = {3: '32768', 4: '32768'}
+ALLOWED_ROWS = {3: (8192, 12288, 16384, 32768), 4: (8192, 12288, 16384, 32768)}
 DEFAULTS = {'SPARKSEEK_SPARKS': '4', 'SPARKSEEK_DRAFTS': '7', 'SPARKSEEK_PREFILL_ROWS': '32768',
             'SPARKSEEK_CONTEXT': '1048576', 'SPARKSEEK_PORT': '8894', 'SPARKSEEK_TOPOLOGY': 'ring'}
 DEVICE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*')
@@ -49,8 +49,8 @@ NCCL = {
 # pools, and stop glibc's 32 MiB dynamic mmap ratchet / 64 MiB arena hoarding.
 TP3_EXTRA = {
     'ATLAS_DSV41_ENGRAM_CACHE_ROWS': '262144',
-    'ATLAS_DSV41_GRAPH_MAX_GRAPHS': '64',
-    'ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS': '160',
+    'ATLAS_DSV41_GRAPH_MAX_GRAPHS': '512',
+    'ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS': '1024',
     'ATLAS_OOM_WATCHDOG_MB': '1024',
     'NCCL_MAX_NCHANNELS': '1',
     'NCCL_MIN_NCHANNELS': '1',
@@ -60,6 +60,11 @@ TP3_EXTRA = {
     'MALLOC_ARENA_MAX': '4',
     'MALLOC_MMAP_THRESHOLD_': '131072',
     'MALLOC_TRIM_THRESHOLD_': '131072',
+}
+# Calibrated TP=3 speculative verify cost model (inter_part=768 vs 576 on TP=4).
+TP3_DRAFT = {
+    'ATLAS_DFLASH_TREE_COST': '24.0,4.2,3.6,6.0',
+    'ATLAS_DSV41_GATE_MS': '24.0,4.2',
 }
 # On every rank: a decode step's kernels launched with programmatic dependent
 # launch, the ranks' commands over the RDMA fabric, Engram row faults read by
@@ -72,7 +77,6 @@ MODEL = {
     'ATLAS_EP_PROTOCOL': 'v2',
     'ATLAS_MARCONI_EXACT': '1',
     'ATLAS_EXACT_DIRECT': '1',
-    'ATLAS_MARCONI_PREFILL_ONLY': '1',
     'ATLAS_GLM_PC_EVICT': '1',
     'ATLAS_GLM_PC_BRANCH': '1',
     'ATLAS_GLM_PC_BRANCH_MIN': '2048',
@@ -194,7 +198,9 @@ def launch(environ):
     env.update(MODEL, ATLAS_DSV41_ROWS=str(chosen['prefill_rows']))
     if sparks == 3:
         env.update(TP3_EXTRA)
-    argv = ['/usr/local/bin/spark', 'serve', model,
+    argv = ['/usr/local/bin/spark', 'display-carveout',
+            '--lock', '/run/atlas-carveout/display.lock', '--',
+            '/usr/local/bin/spark', 'serve', model,
             '--port', str(chosen['port'] + rank), '--no-tui', '--model-name', name,
             '--rank', str(rank), '--world-size', str(sparks), '--ep-size', str(sparks), '--tp-size', '1',
             '--master-addr', master, '--master-port', master_port,
@@ -211,6 +217,8 @@ def launch(environ):
         d = chosen['drafts']
         ladder = f'1:{d},2:{min(d, 5)},4:{min(d, 5)},8:{min(d, 5)},16:{min(d, 2)}'
         env.update(DRAFT, ATLAS_MTP_K_LADDER=ladder)
+        if sparks == 3:
+            env.update(TP3_DRAFT)
         argv += ['--speculative', '--num-drafts', str(d)]
     return argv, env
 

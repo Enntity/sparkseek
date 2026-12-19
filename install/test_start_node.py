@@ -73,6 +73,7 @@ class NodeLaunch(unittest.TestCase):
                          '--ulimit memlock=-1:-1', '--cap-add IPC_LOCK', '--cap-add SYS_NICE',
                          '--device /dev/infiniband:/dev/infiniband', '--restart no'):
                 self.assertIn(f' {flag} ', calls[0])
+            self.assertIn(',dst=/run/atlas-carveout ', calls[0])
             # No engine switch is set here: the image's serve.py owns them.
             self.assertNotIn('ATLAS_', calls[0])
             self.assertNotIn('NCCL_', calls[0])
@@ -90,12 +91,12 @@ class NodeLaunch(unittest.TestCase):
     def test_three_spark_chain_and_ring_node_launches(self):
         with tempfile.TemporaryDirectory() as tmp:
             _, start = fake_node(Path(tmp))
-            # Rank 0 of a 3-Spark chain takes '-' for left-hca and defaults to 12288 prefill rows.
+            # Rank 0 of a 3-Spark chain takes '-' for left-hca and defaults to 32768 prefill rows.
             run, calls = start('--sparks', '3', '--topology', 'chain', rank='0', left_hca='-', right_hca=RIGHT)
             self.assertEqual(run.returncode, 0, run.stderr)
             call = calls[0] + ' '
             for want in ('-e SPARKSEEK_SPARKS=3 ', '-e SPARKSEEK_TOPOLOGY=chain ',
-                         '-e SPARKSEEK_PREFILL_ROWS=12288 ', '-e FABRIC_LEFT_HCA= ',
+                         '-e SPARKSEEK_PREFILL_ROWS=32768 ', '-e FABRIC_LEFT_HCA= ',
                          f'-e FABRIC_RIGHT_HCA={RIGHT} '):
                 self.assertIn(want, call)
             # Rank 2 of a 3-Spark chain takes '-' for right-hca.

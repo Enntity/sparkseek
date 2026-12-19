@@ -16,7 +16,7 @@
 # Options, each also a line in .env (.env.example):
 #   --sparks N          Sparks serving together: 3 or 4 (SPARKS; inferred from WORKER if unset)
 #   --drafts N          tokens the draft head proposes a step; 0 turns it off (DRAFTS; 7)
-#   --prefill-rows N    rows a prefill pass runs together (PREFILL_ROWS; 12288 on 3 Sparks, 32768 on 4)
+#   --prefill-rows N    rows a prefill pass runs together (PREFILL_ROWS; 32768)
 #   --context N         the longest sequence, in tokens (CONTEXT; 1048576)
 #   --port N            the API's port on rank 0 (PORT; 8894)
 #
@@ -59,7 +59,7 @@ if [[ -z $SPARKS ]]; then
   if ((${#workers[@]} == 2)); then SPARKS=3; else SPARKS=4; fi
 fi
 if [[ -z $PREFILL_ROWS ]]; then
-  if [[ $SPARKS == 3 ]]; then PREFILL_ROWS=12288; else PREFILL_ROWS=32768; fi
+  PREFILL_ROWS=32768
 fi
 
 # The image's own check of the options (install/serve.py), before anything starts.

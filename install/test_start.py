@@ -212,7 +212,7 @@ class ThreeSparks(unittest.TestCase):
         for call in result.runs:
             self.assertEqual(setting(call, 'SPARKSEEK_SPARKS'), '3')
             self.assertEqual(setting(call, 'SPARKSEEK_TOPOLOGY'), 'chain')
-            self.assertEqual(setting(call, 'SPARKSEEK_PREFILL_ROWS'), '12288')
+            self.assertEqual(setting(call, 'SPARKSEEK_PREFILL_ROWS'), '32768')
         # Rank 2 (left only), rank 1 (both), rank 0 (right only).
         self.assertEqual(
             [(setting(c, 'FABRIC_LEFT_HCA'), setting(c, 'FABRIC_RIGHT_HCA')) for c in result.runs],
@@ -228,7 +228,7 @@ class ThreeSparks(unittest.TestCase):
         for call in result.runs:
             self.assertEqual(setting(call, 'SPARKSEEK_SPARKS'), '3')
             self.assertEqual(setting(call, 'SPARKSEEK_TOPOLOGY'), 'ring')
-            self.assertEqual(setting(call, 'SPARKSEEK_PREFILL_ROWS'), '12288')
+            self.assertEqual(setting(call, 'SPARKSEEK_PREFILL_ROWS'), '32768')
 
     def test_the_worker_list_must_match(self):
         for workers, count in (('b', 1), ('b c d e', 4)):
@@ -245,7 +245,7 @@ class ThreeSparks(unittest.TestCase):
                                    (('--sparks', '1'), '--sparks must be 3 or 4'),
                                    (('--sparks', '8'), '--sparks must be 3 or 4'),
                                    (('--prefill-rows', '4096'), '--prefill-rows must be 8192, 12288, 16384 or 32768'),
-                                   (('--sparks', '3', '--prefill-rows', '32768'), 'on 3 Sparks'),
+                                   (('--sparks', '3', '--prefill-rows', '65536'), 'on 3 Sparks'),
                                    (('--drafts', '16'), '--drafts must be 0'),
                                    (('--context', '0'), '--context must be 1 to 1048576'),
                                    (('--port', '80'), '--port must be 1024'),
