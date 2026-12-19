@@ -46,10 +46,10 @@ class LaunchContract(unittest.TestCase):
                 'ATLAS_MARCONI_EXACT': '1', 'ATLAS_EXACT_DIRECT': '1',
                 'ATLAS_MARCONI_PREFILL_ONLY': '1', 'ATLAS_GLM_PC_EVICT': '1',
                 'ATLAS_GLM_PC_BRANCH': '1', 'ATLAS_GLM_PC_BRANCH_MIN': '2048',
-                'ATLAS_MAX_BODY_BYTES': '268435456', 'ATLAS_DECODE_SHARE_MAX_CHUNK': '8192',
-                'ATLAS_DECODE_TIME_SHARE': '0.03', 'ATLAS_PREFILL_BURST': '1',
+                'ATLAS_MAX_BODY_BYTES': '268435456', 'ATLAS_DECODE_SHARE_MAX_CHUNK': '6144',
+                'ATLAS_DECODE_TIME_SHARE': '0.05', 'ATLAS_PREFILL_BURST': '1',
                 'ATLAS_PREFILL_CODISPATCH': '1', 'ATLAS_PREFILL_CODISPATCH_SETTLE_MS': '3',
-                'ATLAS_PREFILL_CODISPATCH_WINDOW_MS': '20',
+                'ATLAS_PREFILL_CODISPATCH_WINDOW_MS': '20', 'ATLAS_PREFILL_QUEUE_FIRST_CHUNK': '1',
                 'ATLAS_DSV41_DRAFT': '1', 'ATLAS_DFLASH_TREE': '16', 'ATLAS_MTP_MAX_SEQS': '16',
                 'ATLAS_MTP_DFLASH_CTX_SCOPED': '1', 'ATLAS_MTP_GATE_FORCE': '1',
                 'ATLAS_MTP_DCUT_RATIO': '0.75', 'ATLAS_DSV41_COPY_MATCH': '6',
@@ -112,6 +112,60 @@ class LaunchContract(unittest.TestCase):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 serve.launch(environment(**{key: value}))
 
+    def test_three_spark_chain_and_ring_launches(self):
+        # Rank 0 (right only), rank 1 (both), rank 2 (left only) on a 3-Spark chain.
+        chain_cases = [
+            ('0', '', RIGHT, {'ATLAS_RDMA_RIGHT_RAILS': RIGHT}),
+            ('1', LEFT, RIGHT, {'ATLAS_RDMA_LEFT_RAILS': LEFT, 'ATLAS_RDMA_RIGHT_RAILS': RIGHT}),
+            ('2', LEFT, '', {'ATLAS_RDMA_LEFT_RAILS': LEFT}),
+        ]
+        for rank, left, right, want_rails in chain_cases:
+            with self.subTest(rank=rank):
+                argv, env = serve.launch(environment(
+                    NODE_RANK=rank, SPARKSEEK_SPARKS='3', SPARKSEEK_TOPOLOGY='chain',
+                    FABRIC_LEFT_HCA=left, FABRIC_RIGHT_HCA=right))
+                self.assertEqual(argv, [
+                    '/usr/local/bin/spark', 'serve', MODEL, '--port', str(8894 + int(rank)), '--no-tui',
+                    '--model-name', 'sparkseek', '--rank', rank, '--world-size', '3',
+                    '--ep-size', '3', '--tp-size', '1', '--master-addr', '192.0.2.17',
+                    '--master-port', '29610', '--max-seq-len', '1048576', '--max-num-seqs', '16',
+                    '--max-batch-size', '16', '--max-prefill-tokens', '12288',
+                    '--gpu-memory-utilization', '0.99',
+                    '--vision-max-request-rows', '65536', '--vision-max-inflight-rows', '131072',
+                    '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
+                    '--request-timeout', '0', '--enable-prefix-caching',
+                    '--speculative', '--num-drafts', '7'])
+                self.assertEqual(env['ATLAS_RDMA_TOPOLOGY'], 'chain')
+                self.assertEqual(env['ATLAS_DSV41_ROWS'], '12288')
+                self.assertEqual(env['ATLAS_DSV41_ENGRAM_CACHE_ROWS'], '262144')
+                self.assertEqual(env['ATLAS_DSV41_GRAPH_MAX_GRAPHS'], '64')
+                self.assertEqual(env['ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS'], '160')
+                self.assertEqual(env['ATLAS_OOM_WATCHDOG_MB'], '1024')
+                self.assertEqual(env['NCCL_MAX_NCHANNELS'], '1')
+                self.assertEqual(env['NCCL_BUFFSIZE'], '524288')
+                self.assertEqual(env['MALLOC_ARENA_MAX'], '4')
+                self.assertEqual(env['MALLOC_MMAP_THRESHOLD_'], '131072')
+                for side_key in ('ATLAS_RDMA_LEFT_RAILS', 'ATLAS_RDMA_RIGHT_RAILS'):
+                    if side_key in want_rails:
+                        self.assertEqual(env[side_key], want_rails[side_key])
+                    else:
+                        self.assertNotIn(side_key, env)
+        # Closed K3 triangle ring on 3 Sparks keeps both rails on every rank.
+        for rank in ('0', '1', '2'):
+            _, env = serve.launch(environment(
+                NODE_RANK=rank, SPARKSEEK_SPARKS='3', SPARKSEEK_TOPOLOGY='ring'))
+            self.assertEqual(env['ATLAS_RDMA_TOPOLOGY'], 'ring')
+            self.assertEqual(env['ATLAS_RDMA_LEFT_RAILS'], LEFT)
+            self.assertEqual(env['ATLAS_RDMA_RIGHT_RAILS'], RIGHT)
+        # Rank 3 and invalid chain ends are refused on 3 Sparks.
+        for bad in ({'NODE_RANK': '3', 'SPARKSEEK_SPARKS': '3'},
+                    {'NODE_RANK': '0', 'SPARKSEEK_SPARKS': '3', 'SPARKSEEK_TOPOLOGY': 'chain',
+                     'FABRIC_LEFT_HCA': LEFT, 'FABRIC_RIGHT_HCA': RIGHT},
+                    {'NODE_RANK': '2', 'SPARKSEEK_SPARKS': '3', 'SPARKSEEK_TOPOLOGY': 'chain',
+                     'FABRIC_LEFT_HCA': LEFT, 'FABRIC_RIGHT_HCA': RIGHT}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                serve.launch(environment(**bad))
+
     def test_a_ring_rank_needs_distinct_devices_on_both_sides(self):
         for changes in ({'FABRIC_LEFT_HCA': ''}, {'FABRIC_RIGHT_HCA': ''},
                         {'FABRIC_LEFT_HCA': RIGHT}, {'FABRIC_LEFT_HCA': 'rocep1s0f1,rocep1s0f1'},
@@ -123,28 +177,30 @@ class LaunchContract(unittest.TestCase):
 
 class Options(unittest.TestCase):
     def test_defaults(self):
-        self.assertEqual(serve.options({}), {'sparks': 4, 'drafts': 7, 'prefill_rows': 32768,
-                                             'context': 1048576, 'port': 8894})
+        self.assertEqual(serve.options({}), {'sparks': 4, 'topology': 'ring', 'drafts': 7,
+                                             'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
+        self.assertEqual(serve.options({'SPARKSEEK_SPARKS': '3'}),
+                         {'sparks': 3, 'topology': 'ring', 'drafts': 7,
+                          'prefill_rows': 12288, 'context': 1048576, 'port': 8894})
+        self.assertEqual(serve.options({'SPARKSEEK_SPARKS': '3', 'SPARKSEEK_TOPOLOGY': 'chain'}),
+                         {'sparks': 3, 'topology': 'chain', 'drafts': 7,
+                          'prefill_rows': 12288, 'context': 1048576, 'port': 8894})
         # An empty value is the default, as an unset one.
         self.assertEqual(serve.options({'SPARKSEEK_DRAFTS': ''})['drafts'], 7)
 
-    def test_three_sparks_are_refused_with_the_reason(self):
-        with self.assertRaises(ValueError) as refusal:
-            serve.options({'SPARKSEEK_SPARKS': '3'})
-        message = str(refusal.exception)
-        self.assertIn('three Sparks are not served yet', message)
-        self.assertIn('split three ways', message)
-        self.assertIn('four ways only', message)
-
-    def test_only_four_sparks_serve(self):
+    def test_three_and_four_sparks_only(self):
         for sparks in ('0', '1', '2', '5', '8'):
-            with self.subTest(sparks=sparks), self.assertRaisesRegex(ValueError, '--sparks must be 4'):
+            with self.subTest(sparks=sparks), self.assertRaisesRegex(ValueError, '--sparks must be 3 or 4'):
                 serve.options({'SPARKSEEK_SPARKS': sparks})
+        with self.assertRaisesRegex(ValueError, 'four Sparks require a closed ring'):
+            serve.options({'SPARKSEEK_SPARKS': '4', 'SPARKSEEK_TOPOLOGY': 'chain'})
+        with self.assertRaisesRegex(ValueError, 'on 3 Sparks'):
+            serve.options({'SPARKSEEK_SPARKS': '3', 'SPARKSEEK_PREFILL_ROWS': '32768'})
 
     def test_ranges(self):
         for key, good, bad in [
                 ('SPARKSEEK_DRAFTS', ('0', '1', '15'), ('16', '-1', 'five', '5.0', '05')),
-                ('SPARKSEEK_PREFILL_ROWS', ('8192', '16384', '32768'), ('0', '4096', '8193', '65536')),
+                ('SPARKSEEK_PREFILL_ROWS', ('8192', '12288', '16384', '32768'), ('0', '4096', '8193', '65536')),
                 ('SPARKSEEK_CONTEXT', ('1', '34000', '1048576'), ('0', '1048577', '128k')),
                 ('SPARKSEEK_PORT', ('1024', '8894', '65532'), ('80', '65533', '8894;id'))]:
             for value in good:
@@ -161,9 +217,11 @@ class Options(unittest.TestCase):
                                   capture_output=True, text=True)
         self.assertEqual(check().returncode, 0)
         self.assertEqual(check(SPARKSEEK_DRAFTS='0', SPARKSEEK_PREFILL_ROWS='16384').returncode, 0)
-        refused = check(SPARKSEEK_SPARKS='3')
+        self.assertEqual(check(SPARKSEEK_SPARKS='3').returncode, 0)
+        self.assertEqual(check(SPARKSEEK_SPARKS='3', SPARKSEEK_TOPOLOGY='chain').returncode, 0)
+        refused = check(SPARKSEEK_SPARKS='2')
         self.assertEqual(refused.returncode, 2)
-        self.assertIn('sparkseek: three Sparks are not served yet', refused.stderr)
+        self.assertIn('sparkseek: --sparks must be 3 or 4', refused.stderr)
         self.assertEqual(refused.stdout, '')
         self.assertEqual(check(SPARKSEEK_PREFILL_ROWS='4096').returncode, 2)
 

@@ -1,0 +1,348 @@
+{
+  "task": "node-idempotency",
+  "category": "coding",
+  "interpretation": "diagnostic_only",
+  "task_status": "experimental",
+  "suite_version": "0.8",
+  "suite_sha256": "5cc9c174eae3cfd93cbe9300aa25ddc534210fb3e72ae56eb4ed1340d8f465c8",
+  "task_sha256": "16f2443ecdfee849916995d80974213a70e3732c01f9ea980cefce86b262ce16",
+  "request": {
+    "temperature": 0,
+    "top_p": 1,
+    "seed": 20261011,
+    "max_tokens": 8192,
+    "max_steps": 0,
+    "task_seconds": 300,
+    "reasoning_effort": "low",
+    "thinking": "default"
+  },
+  "arkade_revision": null,
+  "runtime_image_id": "sha256:d1b3ae189ffd9f00d5389ea06506ed086abbbcd23f7510874c10a7d10a58dbbd",
+  "requested_model": "sparkseek",
+  "observed_models": [
+    "sparkseek",
+    "sparkseek",
+    "sparkseek",
+    "sparkseek",
+    "sparkseek",
+    "sparkseek"
+  ],
+  "model_match": true,
+  "started_at": "2026-12-19T00:26:18.843428+00:00",
+  "finished_at": "2026-12-19T00:26:53.590730+00:00",
+  "elapsed_seconds": 34.7,
+  "usage": {
+    "prompt_tokens": 12530,
+    "completion_tokens": 2963,
+    "reasoning_tokens": 436
+  },
+  "reasoning_diagnostics": {
+    "characters": 1847,
+    "repeated_trigram_fraction": 0.024,
+    "loop_detected": false
+  },
+  "tool_diagnostics": {
+    "parsed_calls": 6,
+    "invalid_calls": 0,
+    "no_call_or_answer": false,
+    "unfinished_after_tool": false,
+    "unparsed_tool_markup": false
+  },
+  "steps": 6,
+  "checks": {
+    "acceptance": true,
+    "public_tests": true,
+    "regression_test_added": true
+  },
+  "artefact_passed": true,
+  "conversation_finished": true,
+  "governor_notices": [],
+  "passed": true,
+  "failure": null,
+  "answer": "All 11 tests pass.\n\n**`store.js`** — `createStore().create(key, payload)` now:\n- Validates `key` and `payload.name` (must be strings, non-empty, non-whitespace-only); invalid input returns `400` before any id is allocated or the key is claimed.\n- First valid request: allocates the next id, stores `{id, name}`, returns `201` with `{id, name}`.\n- Replay with the same key and identical name: returns `200` with the original id (no new id consumed).\n- Same key with a different name: returns `409` and leaves state untouched.\n- Extra payload fields are ignored; the name is stored verbatim (no trimming); keys are compared exactly.\n- Each store has its own `Map` and id counter, so stores are independent.\n- Responses are fresh object copies, so callers mutating a returned body (or the original payload) cannot alter stored records.\n\n**`store.test.js`** — 11 tests covering 201/200/409 paths, id non-consumption on 400/409, invalid key/name variants, ignored extra fields, exact-name preservation, key exactness, store independence, and mutation isolation.",
+  "calls": [
+    {
+      "name": "list_files",
+      "arguments": "{}",
+      "result": {
+        "files": [
+          "store.js",
+          "store.test.js"
+        ]
+      }
+    },
+    {
+      "name": "read_file",
+      "arguments": "{\"path\":\"store.js\",\"offset\":0,\"limit\":250}",
+      "result": {
+        "total_lines": 10,
+        "text": "1: 'use strict';\n2: function createStore() {\n3:   const records = new Map();\n4:   return { create(key, payload) {\n5:     const record = {id: records.size + 1, name: payload.name};\n6:     records.set(key, record);\n7:     return {status: 201, body: record};\n8:   }};\n9: }\n10: module.exports = {createStore};"
+      }
+    },
+    {
+      "name": "read_file",
+      "arguments": "{\"path\":\"store.test.js\",\"offset\":0,\"limit\":250}",
+      "result": {
+        "total_lines": 4,
+        "text": "1: const assert = require('node:assert/strict');\n2: const {createStore} = require('./store');\n3: assert.equal(createStore().create('a', {name:'Alice'}).status, 201);\n4: console.log('public tests passed');"
+      }
+    },
+    {
+      "name": "write_file",
+      "arguments": "{\"path\":\"store.js\",\"content\":\"'use strict';\\n\\nfunction isValidString(value) {\\n  return typeof value === 'string' && value.trim() !== '';\\n}\\n\\nfunction createStore() {\\n  const records = new Map();\\n  let nextId = 1;\\n\\n  return {\\n    create(key, payload) {\\n      if (!isValidString(key)) {\\n        return {status: 400, body: {error: 'invalid key'}};\\n      }\\n\\n      const name = payload !== null && typeof payload === 'object' ? payload.name : undefined;\\n      if (!isValidString(name)) {\\n        return {status: 400, body: {error: 'invalid name'}};\\n      }\\n\\n      const existing = records.get(key);\\n      if (existing) {\\n        if (existing.name === name) {\\n          return {status: 200, body: {id: existing.id, name: existing.name}};\\n        }\\n        return {status: 409, body: {error: 'key already used with a different name'}};\\n      }\\n\\n      const record = {id: nextId, name};\\n      nextId += 1;\\n      records.set(key, record);\\n      return {status: 201, body: {id: record.id, name: record.name}};\\n    }\\n  };\\n}\\n\\nmodule.exports = {createStore};\\n\"}",
+      "result": {
+        "written": "store.js"
+      }
+    },
+    {
+      "name": "write_file",
+      "arguments": "{\"path\":\"store.test.js\",\"content\":\"'use strict';\\n\\nconst assert = require('node:assert/strict');\\nconst {createStore} = require('./store');\\n\\nconst tests = [];\\nfunction test(name, fn) {\\n  tests.push({name, fn});\\n}\\n\\ntest('first valid request returns 201 with id 1 and the name', () => {\\n  const store = createStore();\\n  const res = store.create('a', {name: 'Alice'});\\n  assert.equal(res.status, 201);\\n  assert.deepEqual(res.body, {id: 1, name: 'Alice'});\\n});\\n\\ntest('replay of same key and name returns 200 with the original id', () => {\\n  const store = createStore();\\n  const first = store.create('a', {name: 'Alice'});\\n  const replay = store.create('a', {name: 'Alice'});\\n  assert.equal(first.status, 201);\\n  assert.equal(replay.status, 200);\\n  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\\n  // a replay must not consume an id\\n  const other = store.create('b', {name: 'Bob'});\\n  assert.equal(other.status, 201);\\n  assert.deepEqual(other.body, {id: 2, name: 'Bob'});\\n});\\n\\ntest('reuse of a key with a different name returns 409 and does not mutate state', () => {\\n  const store = createStore();\\n  store.create('a', {name: 'Alice'});\\n  const conflict = store.create('a', {name: 'Bob'});\\n  assert.equal(conflict.status, 409);\\n  // state unchanged: original record still replays, and no id was consumed\\n  const replay = store.create('a', {name: 'Alice'});\\n  assert.equal(replay.status, 200);\\n  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\\n  const next = store.create('b', {name: 'Bob'});\\n  assert.equal(next.status, 201);\\n  assert.deepEqual(next.body, {id: 2, name: 'Bob'});\\n});\\n\\ntest('invalid key returns 400 without consuming an id', () => {\\n  const store = createStore();\\n  for (const key of [undefined, null, 42, {}, [], '', '   ', '\\\\t\\\\n']) {\\n    const res = store.create(key, {name: 'Alice'});\\n    assert.equal(res.status, 400, `key ${JSON.stringify(key)} should be rejected`);\\n  }\\n  const ok = store.create('a', {name: 'Alice'});\\n  assert.equal(ok.status, 201);\\n  assert.deepEqual(ok.body, {id: 1, name: 'Alice'});\\n});\\n\\ntest('invalid name returns 400 without consuming an id', () => {\\n  const store = createStore();\\n  for (const payload of [\\n    undefined,\\n    null,\\n    {},\\n    {name: undefined},\\n    {name: null},\\n    {name: 42},\\n    {name: {}},\\n    {name: ''},\\n    {name: '   '},\\n    {name: '\\\\t\\\\n '}\\n  ]) {\\n    const res = store.create('a', payload);\\n    assert.equal(res.status, 400, `payload ${JSON.stringify(payload)} should be rejected`);\\n  }\\n  // the rejected attempts did not consume an id or claim the key\\n  const ok = store.create('a', {name: 'Alice'});\\n  assert.equal(ok.status, 201);\\n  assert.deepEqual(ok.body, {id: 1, name: 'Alice'});\\n});\\n\\ntest('extra payload fields are ignored', () => {\\n  const store = createStore();\\n  const res = store.create('a', {name: 'Alice', age: 30, extra: {nested: true}});\\n  assert.equal(res.status, 201);\\n  assert.deepEqual(res.body, {id: 1, name: 'Alice'});\\n  assert.deepEqual(Object.keys(res.body).sort(), ['id', 'name']);\\n  // extra fields do not affect the replay comparison\\n  const replay = store.create('a', {name: 'Alice', age: 99});\\n  assert.equal(replay.status, 200);\\n  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\\n});\\n\\ntest('the exact valid name is preserved (no trimming)', () => {\\n  const store = createStore();\\n  const res = store.create('a', {name: '  Alice  '});\\n  assert.equal(res.status, 201);\\n  assert.deepEqual(res.body, {id: 1, name: '  Alice  '});\\n  // a trimmed variant is a different name for the same key\\n  assert.equal(store.create('a', {name: 'Alice'}).status, 409);\\n  // and the original still replays\\n  const replay = store.create('a', {name: '  Alice  '});\\n  assert.equal(replay.status, 200);\\n  assert.deepEqual(replay.body, {id: 1, name: '  Alice  '});\\n});\\n\\ntest('keys are compared exactly (no trimming)', () => {\\n  const store = createStore();\\n  assert.equal(store.create('a', {name: 'Alice'}).status, 201);\\n  const spaced = store.create(' a ', {name: 'Alice'});\\n  assert.equal(spaced.status, 201);\\n  assert.deepEqual(spaced.body, {id: 2, name: 'Alice'});\\n});\\n\\ntest('different stores are independent', () => {\\n  const one = createStore();\\n  const two = createStore();\\n  assert.deepEqual(one.create('a', {name: 'Alice'}).body, {id: 1, name: 'Alice'});\\n  assert.deepEqual(two.create('a', {name: 'Bob'}).body, {id: 1, name: 'Bob'});\\n  assert.equal(two.create('a', {name: 'Alice'}).status, 409);\\n  assert.equal(one.create('a', {name: 'Alice'}).status, 200);\\n});\\n\\ntest('returned bodies cannot mutate stored records', () => {\\n  const store = createStore();\\n  const created = store.create('a', {name: 'Alice'});\\n  created.body.name = 'Mallory';\\n  created.body.id = 999;\\n  const replay = store.create('a', {name: 'Alice'});\\n  assert.equal(replay.status, 200);\\n  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\\n\\n  replay.body.name = 'Eve';\\n  const again = store.create('a', {name: 'Alice'});\\n  assert.equal(again.status, 200);\\n  assert.deepEqual(again.body, {id: 1, name: 'Alice'});\\n});\\n\\ntest('mutating the payload after create does not affect the stored record', () => {\\n  const store = createStore();\\n  const payload = {name: 'Alice'};\\n  const res = store.create('a', payload);\\n  payload.name = 'Mallory';\\n  assert.deepEqual(res.body, {id: 1, name: 'Alice'});\\n  const replay = store.create('a', {name: 'Alice'});\\n  assert.equal(replay.status, 200);\\n  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\\n});\\n\\nlet failed = 0;\\nfor (const {name, fn} of tests) {\\n  try {\\n    fn();\\n  } catch (err) {\\n    failed += 1;\\n    console.error(`FAIL: ${name}`);\\n    console.error(err && err.message);\\n  }\\n}\\n\\nif (failed > 0) {\\n  console.error(`${failed} of ${tests.length} tests failed`);\\n  process.exitCode = 1;\\n} else {\\n  console.log(`public tests passed (${tests.length} tests)`);\\n}\\n\"}",
+      "result": {
+        "written": "store.test.js"
+      }
+    },
+    {
+      "name": "run_tests",
+      "arguments": "{}",
+      "result": {
+        "exit_code": 0,
+        "timeout": false,
+        "output": "public tests passed (11 tests)\n"
+      }
+    }
+  ],
+  "events": [
+    {
+      "step": 1,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "content": "I'll start by exploring the workspace.",
+        "tool_calls": [
+          {
+            "id": "call_0000000000000006",
+            "type": "function",
+            "function": {
+              "name": "list_files",
+              "arguments": "{}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 872,
+        "completion_tokens": 30,
+        "total_tokens": 902,
+        "prompt_tokens_details": {
+          "cached_tokens": 720,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 23,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 517.56793,
+        "response_token/s": 83.95229114038531
+      }
+    },
+    {
+      "step": 2,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0000000000000007",
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "arguments": "{\"path\":\"store.js\",\"offset\":0,\"limit\":250}"
+            }
+          },
+          {
+            "id": "call_0000000000000008",
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "arguments": "{\"path\":\"store.test.js\",\"offset\":0,\"limit\":250}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 925,
+        "completion_tokens": 134,
+        "total_tokens": 1059,
+        "prompt_tokens_details": {
+          "cached_tokens": 864,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 115,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 273.58718,
+        "response_token/s": 117.91595936300415
+      }
+    },
+    {
+      "step": 3,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Let me implement. Requirements:\n\n- create(key, payload) returns {status, body}.\n- Validate key and name: must be string, non-empty, not whitespace-only → 400, no id consumed.\n- First valid request: 201, body {id:1, name:...}.\n- Replay same key and same name: 200 with original id.\n- Reuse with different name: 409, no mutation.\n- Extra payload fields ignored.\n- Preserve exact name (no trimming).\n- Different stores independent.\n- Returned bodies must not let callers mutate stored records → return copies.\n\nAlso payload may be missing/null → name invalid → 400.\n\nId allocation: use a counter incremented only on successful creation.\n\nWhat about 400/409 bodies? Not specified; return something reasonable, e.g. {error: ...}. Tests should check status.\n\nLet me write store.js.\n\nEdge: key validation — key must be string, non-empty, non-whitespace-only. Note key '' invalid. Also key with whitespace only invalid. Should key be trimmed for lookup? \"Preserve the exact valid name (no trimming)\" — for key, use exact key as map key (no trimming). So ' a ' and 'a' are different keys.\n\nAlso what if payload is not an object? name undefined → 400.\n\nWrite code.",
+        "content": "Now I'll implement the store with idempotency.",
+        "tool_calls": [
+          {
+            "id": "call_0000000000000009",
+            "type": "function",
+            "function": {
+              "name": "write_file",
+              "arguments": "{\"path\":\"store.js\",\"content\":\"'use strict';\\n\\nfunction isValidString(value) {\\n  return typeof value === 'string' && value.trim() !== '';\\n}\\n\\nfunction createStore() {\\n  const records = new Map();\\n  let nextId = 1;\\n\\n  return {\\n    create(key, payload) {\\n      if (!isValidString(key)) {\\n        return {status: 400, body: {error: 'invalid key'}};\\n      }\\n\\n      const name = payload !== null && typeof payload === 'object' ? payload.name : undefined;\\n      if (!isValidString(name)) {\\n        return {status: 400, body: {error: 'invalid name'}};\\n      }\\n\\n      const existing = records.get(key);\\n      if (existing) {\\n        if (existing.name === name) {\\n          return {status: 200, body: {id: existing.id, name: existing.name}};\\n        }\\n        return {status: 409, body: {error: 'key already used with a different name'}};\\n      }\\n\\n      const record = {id: nextId, name};\\n      nextId += 1;\\n      records.set(key, record);\\n      return {status: 201, body: {id: record.id, name: record.name}};\\n    }\\n  };\\n}\\n\\nmodule.exports = {createStore};\\n\"}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 1272,
+        "completion_tokens": 614,
+        "total_tokens": 1886,
+        "prompt_tokens_details": {
+          "cached_tokens": 912,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 279,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 477,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 405.529594,
+        "response_token/s": 93.50250674866697
+      }
+    },
+    {
+      "step": 4,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Now tests. Note the public test file uses console.log at end; I'll write a fuller test file using node:assert and a simple runner, keeping the original assertion.\n\nNote: tests must be runnable — how? run_tests runs public tests in docker. I'll write store.test.js with assertions and console.log('public tests passed') at the end to keep compatibility.\n\nLet me write tests covering all requirements.",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_000000000000000a",
+            "type": "function",
+            "function": {
+              "name": "write_file",
+              "arguments": "{\"path\":\"store.test.js\",\"content\":\"'use strict';\\n\\nconst assert = require('node:assert/strict');\\nconst {createStore} = require('./store');\\n\\nconst tests = [];\\nfunction test(name, fn) {\\n  tests.push({name, fn});\\n}\\n\\ntest('first valid request returns 201 with id 1 and the name', () => {\\n  const store = createStore();\\n  const res = store.create('a', {name: 'Alice'});\\n  assert.equal(res.status, 201);\\n  assert.deepEqual(res.body, {id: 1, name: 'Alice'});\\n});\\n\\ntest('replay of same key and name returns 200 with the original id', () => {\\n  const store = createStore();\\n  const first = store.create('a', {name: 'Alice'});\\n  const replay = store.create('a', {name: 'Alice'});\\n  assert.equal(first.status, 201);\\n  assert.equal(replay.status, 200);\\n  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\\n  // a replay must not consume an id\\n  const other = store.create('b', {name: 'Bob'});\\n  assert.equal(other.status, 201);\\n  assert.deepEqual(other.body, {id: 2, name: 'Bob'});\\n});\\n\\ntest('reuse of a key with a different name returns 409 and does not mutate state', () => {\\n  const store = createStore();\\n  store.create('a', {name: 'Alice'});\\n  const conflict = store.create('a', {name: 'Bob'});\\n  assert.equal(conflict.status, 409);\\n  // state unchanged: original record still replays, and no id was consumed\\n  const replay = store.create('a', {name: 'Alice'});\\n  assert.equal(replay.status, 200);\\n  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\\n  const next = store.create('b', {name: 'Bob'});\\n  assert.equal(next.status, 201);\\n  assert.deepEqual(next.body, {id: 2, name: 'Bob'});\\n});\\n\\ntest('invalid key returns 400 without consuming an id', () => {\\n  const store = createStore();\\n  for (const key of [undefined, null, 42, {}, [], '', '   ', '\\\\t\\\\n']) {\\n    const res = store.create(key, {name: 'Alice'});\\n    assert.equal(res.status, 400, `key ${JSON.stringify(key)} should be rejected`);\\n  }\\n  const ok = store.create('a', {name: 'Alice'});\\n  assert.equal(ok.status, 201);\\n  assert.deepEqual(ok.body, {id: 1, name: 'Alice'});\\n});\\n\\ntest('invalid name returns 400 without consuming an id', () => {\\n  const store = createStore();\\n  for (const payload of [\\n    undefined,\\n    null,\\n    {},\\n    {name: undefined},\\n    {name: null},\\n    {name: 42},\\n    {name: {}},\\n    {name: ''},\\n    {name: '   '},\\n    {name: '\\\\t\\\\n '}\\n  ]) {\\n    const res = store.create('a', payload);\\n    assert.equal(res.status, 400, `payload ${JSON.stringify(payload)} should be rejected`);\\n  }\\n  // the rejected attempts did not consume an id or claim the key\\n  const ok = store.create('a', {name: 'Alice'});\\n  assert.equal(ok.status, 201);\\n  assert.deepEqual(ok.body, {id: 1, name: 'Alice'});\\n});\\n\\ntest('extra payload fields are ignored', () => {\\n  const store = createStore();\\n  const res = store.create('a', {name: 'Alice', age: 30, extra: {nested: true}});\\n  assert.equal(res.status, 201);\\n  assert.deepEqual(res.body, {id: 1, name: 'Alice'});\\n  assert.deepEqual(Object.keys(res.body).sort(), ['id', 'name']);\\n  // extra fields do not affect the replay comparison\\n  const replay = store.create('a', {name: 'Alice', age: 99});\\n  assert.equal(replay.status, 200);\\n  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\\n});\\n\\ntest('the exact valid name is preserved (no trimming)', () => {\\n  const store = createStore();\\n  const res = store.create('a', {name: '  Alice  '});\\n  assert.equal(res.status, 201);\\n  assert.deepEqual(res.body, {id: 1, name: '  Alice  '});\\n  // a trimmed variant is a different name for the same key\\n  assert.equal(store.create('a', {name: 'Alice'}).status, 409);\\n  // and the original still replays\\n  const replay = store.create('a', {name: '  Alice  '});\\n  assert.equal(replay.status, 200);\\n  assert.deepEqual(replay.body, {id: 1, name: '  Alice  '});\\n});\\n\\ntest('keys are compared exactly (no trimming)', () => {\\n  const store = createStore();\\n  assert.equal(store.create('a', {name: 'Alice'}).status, 201);\\n  const spaced = store.create(' a ', {name: 'Alice'});\\n  assert.equal(spaced.status, 201);\\n  assert.deepEqual(spaced.body, {id: 2, name: 'Alice'});\\n});\\n\\ntest('different stores are independent', () => {\\n  const one = createStore();\\n  const two = createStore();\\n  assert.deepEqual(one.create('a', {name: 'Alice'}).body, {id: 1, name: 'Alice'});\\n  assert.deepEqual(two.create('a', {name: 'Bob'}).body, {id: 1, name: 'Bob'});\\n  assert.equal(two.create('a', {name: 'Alice'}).status, 409);\\n  assert.equal(one.create('a', {name: 'Alice'}).status, 200);\\n});\\n\\ntest('returned bodies cannot mutate stored records', () => {\\n  const store = createStore();\\n  const created = store.create('a', {name: 'Alice'});\\n  created.body.name = 'Mallory';\\n  created.body.id = 999;\\n  const replay = store.create('a', {name: 'Alice'});\\n  assert.equal(replay.status, 200);\\n  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\\n\\n  replay.body.name = 'Eve';\\n  const again = store.create('a', {name: 'Alice'});\\n  assert.equal(again.status, 200);\\n  assert.deepEqual(again.body, {id: 1, name: 'Alice'});\\n});\\n\\ntest('mutating the payload after create does not affect the stored record', () => {\\n  const store = createStore();\\n  const payload = {name: 'Alice'};\\n  const res = store.create('a', payload);\\n  payload.name = 'Mallory';\\n  assert.deepEqual(res.body, {id: 1, name: 'Alice'});\\n  const replay = store.create('a', {name: 'Alice'});\\n  assert.equal(replay.status, 200);\\n  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\\n});\\n\\nlet failed = 0;\\nfor (const {name, fn} of tests) {\\n  try {\\n    fn();\\n  } catch (err) {\\n    failed += 1;\\n    console.error(`FAIL: ${name}`);\\n    console.error(err && err.message);\\n  }\\n}\\n\\nif (failed > 0) {\\n  console.error(`${failed} of ${tests.length} tests failed`);\\n  process.exitCode = 1;\\n} else {\\n  console.log(`public tests passed (${tests.length} tests)`);\\n}\\n\"}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 1904,
+        "completion_tokens": 1825,
+        "total_tokens": 3729,
+        "prompt_tokens_details": {
+          "cached_tokens": 1264,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 85,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 1489,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 480.267538,
+        "response_token/s": 99.23714908413034
+      }
+    },
+    {
+      "step": 5,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_000000000000000b",
+            "type": "function",
+            "function": {
+              "name": "run_tests",
+              "arguments": "{}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 3748,
+        "completion_tokens": 24,
+        "total_tokens": 3772,
+        "prompt_tokens_details": {
+          "cached_tokens": 1904,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 18,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 583.037865,
+        "response_token/s": 66.51421569869561
+      }
+    },
+    {
+      "step": 6,
+      "finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "All pass. Note the original public test line `assert.equal(createStore().create('a', {name:'Alice'}).status, 201);` is covered by my first test. Done.\n\nOne consideration: the hidden tests may check that 400/409 bodies... unspecified. Fine.\n\nAlso should the 409 not consume id — yes.\n\nDone.",
+        "content": "All 11 tests pass.\n\n**`store.js`** — `createStore().create(key, payload)` now:\n- Validates `key` and `payload.name` (must be strings, non-empty, non-whitespace-only); invalid input returns `400` before any id is allocated or the key is claimed.\n- First valid request: allocates the next id, stores `{id, name}`, returns `201` with `{id, name}`.\n- Replay with the same key and identical name: returns `200` with the original id (no new id consumed).\n- Same key with a different name: returns `409` and leaves state untouched.\n- Extra payload fields are ignored; the name is stored verbatim (no trimming); keys are compared exactly.\n- Each store has its own `Map` and id counter, so stores are independent.\n- Responses are fresh object copies, so callers mutating a returned body (or the original payload) cannot alter stored records.\n\n**`store.test.js`** — 11 tests covering 201/200/409 paths, id non-consumption on 400/409, invalid key/name variants, ignored extra fields, exact-name preservation, key exactness, store independence, and mutation isolation."
+      },
+      "usage": {
+        "prompt_tokens": 3809,
+        "completion_tokens": 336,
+        "total_tokens": 4145,
+        "prompt_tokens_details": {
+          "cached_tokens": 3744,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 72,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 242,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 240.745812,
+        "response_token/s": 78.09922985866852
+      }
+    }
+  ],
+  "acceptance": {
+    "exit_code": 0,
+    "timeout": false,
+    "output": "independent acceptance passed\n",
+    "public_tests": {
+      "exit_code": 0,
+      "timeout": false,
+      "output": "public tests passed (11 tests)\n"
+    }
+  },
+  "changes": {
+    "store.js": {
+      "sha256": "703e6fba7c6ec5e7298ffcd44d29a4e5f44a48f25c41829a8a387a0165fa0a08",
+      "diff": "--- original/store.js\n+++ candidate/store.js\n@@ -1,10 +1,38 @@\n 'use strict';\n+\n+function isValidString(value) {\n+  return typeof value === 'string' && value.trim() !== '';\n+}\n+\n function createStore() {\n   const records = new Map();\n-  return { create(key, payload) {\n-    const record = {id: records.size + 1, name: payload.name};\n-    records.set(key, record);\n-    return {status: 201, body: record};\n-  }};\n+  let nextId = 1;\n+\n+  return {\n+    create(key, payload) {\n+      if (!isValidString(key)) {\n+        return {status: 400, body: {error: 'invalid key'}};\n+      }\n+\n+      const name = payload !== null && typeof payload === 'object' ? payload.name : undefined;\n+      if (!isValidString(name)) {\n+        return {status: 400, body: {error: 'invalid name'}};\n+      }\n+\n+      const existing = records.get(key);\n+      if (existing) {\n+        if (existing.name === name) {\n+          return {status: 200, body: {id: existing.id, name: existing.name}};\n+        }\n+        return {status: 409, body: {error: 'key already used with a different name'}};\n+      }\n+\n+      const record = {id: nextId, name};\n+      nextId += 1;\n+      records.set(key, record);\n+      return {status: 201, body: {id: record.id, name: record.name}};\n+    }\n+  };\n }\n+\n module.exports = {createStore};\n"
+    },
+    "store.test.js": {
+      "sha256": "1976bff203996914105edcf42b0478f4411195dbdb0bd473605c375871747de8",
+      "diff": "--- original/store.test.js\n+++ candidate/store.test.js\n@@ -1,4 +1,163 @@\n+'use strict';\n+\n const assert = require('node:assert/strict');\n const {createStore} = require('./store');\n-assert.equal(createStore().create('a', {name:'Alice'}).status, 201);\n-console.log('public tests passed');\n+\n+const tests = [];\n+function test(name, fn) {\n+  tests.push({name, fn});\n+}\n+\n+test('first valid request returns 201 with id 1 and the name', () => {\n+  const store = createStore();\n+  const res = store.create('a', {name: 'Alice'});\n+  assert.equal(res.status, 201);\n+  assert.deepEqual(res.body, {id: 1, name: 'Alice'});\n+});\n+\n+test('replay of same key and name returns 200 with the original id', () => {\n+  const store = createStore();\n+  const first = store.create('a', {name: 'Alice'});\n+  const replay = store.create('a', {name: 'Alice'});\n+  assert.equal(first.status, 201);\n+  assert.equal(replay.status, 200);\n+  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\n+  // a replay must not consume an id\n+  const other = store.create('b', {name: 'Bob'});\n+  assert.equal(other.status, 201);\n+  assert.deepEqual(other.body, {id: 2, name: 'Bob'});\n+});\n+\n+test('reuse of a key with a different name returns 409 and does not mutate state', () => {\n+  const store = createStore();\n+  store.create('a', {name: 'Alice'});\n+  const conflict = store.create('a', {name: 'Bob'});\n+  assert.equal(conflict.status, 409);\n+  // state unchanged: original record still replays, and no id was consumed\n+  const replay = store.create('a', {name: 'Alice'});\n+  assert.equal(replay.status, 200);\n+  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\n+  const next = store.create('b', {name: 'Bob'});\n+  assert.equal(next.status, 201);\n+  assert.deepEqual(next.body, {id: 2, name: 'Bob'});\n+});\n+\n+test('invalid key returns 400 without consuming an id', () => {\n+  const store = createStore();\n+  for (const key of [undefined, null, 42, {}, [], '', '   ', '\\t\\n']) {\n+    const res = store.create(key, {name: 'Alice'});\n+    assert.equal(res.status, 400, `key ${JSON.stringify(key)} should be rejected`);\n+  }\n+  const ok = store.create('a', {name: 'Alice'});\n+  assert.equal(ok.status, 201);\n+  assert.deepEqual(ok.body, {id: 1, name: 'Alice'});\n+});\n+\n+test('invalid name returns 400 without consuming an id', () => {\n+  const store = createStore();\n+  for (const payload of [\n+    undefined,\n+    null,\n+    {},\n+    {name: undefined},\n+    {name: null},\n+    {name: 42},\n+    {name: {}},\n+    {name: ''},\n+    {name: '   '},\n+    {name: '\\t\\n '}\n+  ]) {\n+    const res = store.create('a', payload);\n+    assert.equal(res.status, 400, `payload ${JSON.stringify(payload)} should be rejected`);\n+  }\n+  // the rejected attempts did not consume an id or claim the key\n+  const ok = store.create('a', {name: 'Alice'});\n+  assert.equal(ok.status, 201);\n+  assert.deepEqual(ok.body, {id: 1, name: 'Alice'});\n+});\n+\n+test('extra payload fields are ignored', () => {\n+  const store = createStore();\n+  const res = store.create('a', {name: 'Alice', age: 30, extra: {nested: true}});\n+  assert.equal(res.status, 201);\n+  assert.deepEqual(res.body, {id: 1, name: 'Alice'});\n+  assert.deepEqual(Object.keys(res.body).sort(), ['id', 'name']);\n+  // extra fields do not affect the replay comparison\n+  const replay = store.create('a', {name: 'Alice', age: 99});\n+  assert.equal(replay.status, 200);\n+  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\n+});\n+\n+test('the exact valid name is preserved (no trimming)', () => {\n+  const store = createStore();\n+  const res = store.create('a', {name: '  Alice  '});\n+  assert.equal(res.status, 201);\n+  assert.deepEqual(res.body, {id: 1, name: '  Alice  '});\n+  // a trimmed variant is a different name for the same key\n+  assert.equal(store.create('a', {name: 'Alice'}).status, 409);\n+  // and the original still replays\n+  const replay = store.create('a', {name: '  Alice  '});\n+  assert.equal(replay.status, 200);\n+  assert.deepEqual(replay.body, {id: 1, name: '  Alice  '});\n+});\n+\n+test('keys are compared exactly (no trimming)', () => {\n+  const store = createStore();\n+  assert.equal(store.create('a', {name: 'Alice'}).status, 201);\n+  const spaced = store.create(' a ', {name: 'Alice'});\n+  assert.equal(spaced.status, 201);\n+  assert.deepEqual(spaced.body, {id: 2, name: 'Alice'});\n+});\n+\n+test('different stores are independent', () => {\n+  const one = createStore();\n+  const two = createStore();\n+  assert.deepEqual(one.create('a', {name: 'Alice'}).body, {id: 1, name: 'Alice'});\n+  assert.deepEqual(two.create('a', {name: 'Bob'}).body, {id: 1, name: 'Bob'});\n+  assert.equal(two.create('a', {name: 'Alice'}).status, 409);\n+  assert.equal(one.create('a', {name: 'Alice'}).status, 200);\n+});\n+\n+test('returned bodies cannot mutate stored records', () => {\n+  const store = createStore();\n+  const created = store.create('a', {name: 'Alice'});\n+  created.body.name = 'Mallory';\n+  created.body.id = 999;\n+  const replay = store.create('a', {name: 'Alice'});\n+  assert.equal(replay.status, 200);\n+  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\n+\n+  replay.body.name = 'Eve';\n+  const again = store.create('a', {name: 'Alice'});\n+  assert.equal(again.status, 200);\n+  assert.deepEqual(again.body, {id: 1, name: 'Alice'});\n+});\n+\n+test('mutating the payload after create does not affect the stored record', () => {\n+  const store = createStore();\n+  const payload = {name: 'Alice'};\n+  const res = store.create('a', payload);\n+  payload.name = 'Mallory';\n+  assert.deepEqual(res.body, {id: 1, name: 'Alice'});\n+  const replay = store.create('a', {name: 'Alice'});\n+  assert.equal(replay.status, 200);\n+  assert.deepEqual(replay.body, {id: 1, name: 'Alice'});\n+});\n+\n+let failed = 0;\n+for (const {name, fn} of tests) {\n+  try {\n+    fn();\n+  } catch (err) {\n+    failed += 1;\n+    console.error(`FAIL: ${name}`);\n+    console.error(err && err.message);\n+  }\n+}\n+\n+if (failed > 0) {\n+  console.error(`${failed} of ${tests.length} tests failed`);\n+  process.exitCode = 1;\n+} else {\n+  console.log(`public tests passed (${tests.length} tests)`);\n+}\n"
+    }
+  },
+  "run_group": "d2ad3409d99b4eb588849ae9dd126ded"
+}

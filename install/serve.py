@@ -13,16 +13,18 @@ from pathlib import Path
 import re
 import sys
 
-# The pinned engine splits the release's weights four ways, one part a rank.
-RANKS = 4
+# The pinned engine splits the release's weights three or four ways, lossless.
+SUPPORTED_RANKS = (3, 4)
 MAX_CONTEXT = 1048576  # the model's window
 MAX_DRAFTS = 15        # the most drafts the engine verifies in a step
+DEFAULT_ROWS = {3: '12288', 4: '32768'}
+ALLOWED_ROWS = {3: (8192, 12288, 16384), 4: (8192, 12288, 16384, 32768)}
 DEFAULTS = {'SPARKSEEK_SPARKS': '4', 'SPARKSEEK_DRAFTS': '7', 'SPARKSEEK_PREFILL_ROWS': '32768',
-            'SPARKSEEK_CONTEXT': '1048576', 'SPARKSEEK_PORT': '8894'}
+            'SPARKSEEK_CONTEXT': '1048576', 'SPARKSEEK_PORT': '8894', 'SPARKSEEK_TOPOLOGY': 'ring'}
 DEVICE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*')
 
-# The ring between the four ranks, as SparkGLM's four-Spark profile sets it.
-RING = {
+# RDMA fabric between the ranks (four-Spark ring, or three-Spark chain/ring).
+FABRIC = {
     'ATLAS_RDMA_ALLREDUCE': '1',
     'ATLAS_RDMA_ONESHOT': '1',
     'ATLAS_RDMA_ONESHOT_MAX': '8388544',
@@ -30,9 +32,8 @@ RING = {
     'ATLAS_RDMA_ONESHOT_STRIPE_MIN': '16384',
     'ATLAS_RDMA_PAIR_CHAIN': '1',
     'ATLAS_RDMA_PAIR_SPIN_US': '30000',
-    'ATLAS_RDMA_TOPOLOGY': 'ring',
 }
-# NCCL only brings the ranks together, over sockets; the model's traffic rides the ring.
+# NCCL only brings the ranks together, over sockets; the model's traffic rides RDMA.
 NCCL = {
     'NCCL_NET': 'Socket',
     'NCCL_IB_DISABLE': '1',
@@ -43,8 +44,25 @@ NCCL = {
     'NCCL_ALGO': 'Ring',
     'NCCL_PROTO': 'Simple',
 }
+# Tighter unified-memory bounds for three Sparks (~99 GiB/rank weights):
+# trim dead multi-channel Socket NCCL buffers, bound CUDA graph / Engram
+# pools, and stop glibc's 32 MiB dynamic mmap ratchet / 64 MiB arena hoarding.
+TP3_EXTRA = {
+    'ATLAS_DSV41_ENGRAM_CACHE_ROWS': '262144',
+    'ATLAS_DSV41_GRAPH_MAX_GRAPHS': '64',
+    'ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS': '160',
+    'ATLAS_OOM_WATCHDOG_MB': '1024',
+    'NCCL_MAX_NCHANNELS': '1',
+    'NCCL_MIN_NCHANNELS': '1',
+    'NCCL_BUFFSIZE': '524288',
+    'NCCL_P2P_DISABLE': '1',
+    'NCCL_SHM_DISABLE': '1',
+    'MALLOC_ARENA_MAX': '4',
+    'MALLOC_MMAP_THRESHOLD_': '131072',
+    'MALLOC_TRIM_THRESHOLD_': '131072',
+}
 # On every rank: a decode step's kernels launched with programmatic dependent
-# launch, the ranks' commands over the RDMA ring, Engram row faults read by
+# launch, the ranks' commands over the RDMA fabric, Engram row faults read by
 # standing workers, v2 multi-rank protocol, exact Marconi prefix-cache replay,
 # and bounded decode-share / co-dispatched prefill burst scheduling.
 MODEL = {
@@ -59,12 +77,13 @@ MODEL = {
     'ATLAS_GLM_PC_BRANCH': '1',
     'ATLAS_GLM_PC_BRANCH_MIN': '2048',
     'ATLAS_MAX_BODY_BYTES': '268435456',
-    'ATLAS_DECODE_SHARE_MAX_CHUNK': '8192',
-    'ATLAS_DECODE_TIME_SHARE': '0.03',
+    'ATLAS_DECODE_SHARE_MAX_CHUNK': '6144',
+    'ATLAS_DECODE_TIME_SHARE': '0.05',
     'ATLAS_PREFILL_BURST': '1',
     'ATLAS_PREFILL_CODISPATCH': '1',
     'ATLAS_PREFILL_CODISPATCH_SETTLE_MS': '3',
     'ATLAS_PREFILL_CODISPATCH_WINDOW_MS': '20',
+    'ATLAS_PREFILL_QUEUE_FIRST_CHUNK': '1',
 }
 # The release's draft head, a part of it on every rank, proposing --num-drafts
 # tokens (plus Markov tree speculation and adaptive copy drafts) across up to
@@ -81,47 +100,61 @@ DRAFT = {
 }
 
 
-def number(environ, key, option):
-    value = environ.get(key) or DEFAULTS[key]
+def number(environ, key, option, default=None):
+    value = environ.get(key) or (DEFAULTS[key] if default is None else default)
     if not re.fullmatch(r'0|[1-9][0-9]{0,7}', value):
         raise ValueError(f'{option} must be a whole number, got {value!r}')
     return int(value)
 
 
 def options(environ):
-    """The launch options, checked: Sparks, drafts, prefill rows, context and port."""
+    """The launch options, checked: Sparks, topology, drafts, prefill rows, context and port."""
     sparks = number(environ, 'SPARKSEEK_SPARKS', '--sparks')
-    if sparks == 3:
-        raise ValueError('three Sparks are not served yet: they need the weights split three ways, '
-                         'and the pinned engine splits them four ways only. SparkSeek serves on four Sparks.')
-    if sparks != RANKS:
-        raise ValueError(f"--sparks must be {RANKS}: DeepSeek's release does not fit on fewer "
-                         '(results/2026-10-26-weights), and the pinned engine serves it on four only')
+    if sparks not in SUPPORTED_RANKS:
+        raise ValueError("--sparks must be 3 or 4: DeepSeek's release does not fit lossless on fewer "
+                         '(results/2026-10-26-weights), and the pinned engine serves 3 or 4 Sparks')
+    topology = environ.get('SPARKSEEK_TOPOLOGY') or DEFAULTS['SPARKSEEK_TOPOLOGY']
+    if topology not in ('ring', 'chain'):
+        raise ValueError(f"SPARKSEEK_TOPOLOGY must be 'ring' or 'chain', got {topology!r}")
+    if sparks == 4 and topology != 'ring':
+        raise ValueError('four Sparks require a closed ring topology')
     drafts = number(environ, 'SPARKSEEK_DRAFTS', '--drafts')
     if drafts > MAX_DRAFTS:
         raise ValueError(f'--drafts must be 0 (the draft head off) to {MAX_DRAFTS}')
-    rows = number(environ, 'SPARKSEEK_PREFILL_ROWS', '--prefill-rows')
-    if rows not in (8192, 16384, 32768):
-        raise ValueError('--prefill-rows must be 8192, 16384 or 32768')
+    rows = number(environ, 'SPARKSEEK_PREFILL_ROWS', '--prefill-rows', default=DEFAULT_ROWS[sparks])
+    allowed = ALLOWED_ROWS[sparks]
+    if rows not in allowed:
+        choices = ', '.join(str(x) for x in allowed[:-1]) + f' or {allowed[-1]}'
+        raise ValueError(f'--prefill-rows must be {choices} on {sparks} Sparks')
     context = number(environ, 'SPARKSEEK_CONTEXT', '--context')
     if not 1 <= context <= MAX_CONTEXT:
         raise ValueError(f"--context must be 1 to {MAX_CONTEXT}, the model's window")
     port = number(environ, 'SPARKSEEK_PORT', '--port')
-    if not 1024 <= port <= 65535 - (RANKS - 1):
-        raise ValueError(f'--port must be 1024 to {65535 - (RANKS - 1)}: rank R listens on the port + R')
-    return {'sparks': sparks, 'drafts': drafts, 'prefill_rows': rows, 'context': context, 'port': port}
+    if not 1024 <= port <= 65535 - (sparks - 1):
+        raise ValueError(f'--port must be 1024 to {65535 - (sparks - 1)}: rank R listens on the port + R')
+    return {'sparks': sparks, 'topology': topology, 'drafts': drafts,
+            'prefill_rows': rows, 'context': context, 'port': port}
 
 
-def ring_rails(environ):
+def fabric_rails(environ, rank, sparks, topology):
     """This rank's RDMA devices toward the rank below (left) and the rank above
-    (right). In a ring every rank has both, on distinct devices."""
+    (right). In a ring every rank has both; in a 3-Spark chain rank 0 has right
+    only, rank 1 has both, and rank 2 has left only."""
+    need_left = topology == 'ring' or rank > 0
+    need_right = topology == 'ring' or rank < sparks - 1
     rails, seen = {}, set()
-    for side in ('LEFT', 'RIGHT'):
+    for side, needed in (('LEFT', need_left), ('RIGHT', need_right)):
         value = environ.get(f'FABRIC_{side}_HCA', '')
+        if value == '-':
+            value = ''
+        if not needed:
+            if value:
+                raise ValueError(f'FABRIC_{side}_HCA must be empty on rank {rank} of a {topology}')
+            continue
         names = value.split(',')
         if not all(DEVICE.fullmatch(name) for name in names) or len(names) != len(set(names)):
             raise ValueError(f'FABRIC_{side}_HCA must list unique RDMA device names: '
-                             'every rank of a ring has a neighbour on each side')
+                             f'rank {rank} of a {topology} needs a neighbour on the {side.lower()} side')
         if seen.intersection(names):
             raise ValueError('Left and right links must use distinct RDMA devices')
         seen.update(names)
@@ -131,9 +164,11 @@ def ring_rails(environ):
 
 def launch(environ):
     chosen = options(environ)
+    sparks = chosen['sparks']
+    topology = chosen['topology']
     rank = environ.get('NODE_RANK', '')
-    if rank not in [str(r) for r in range(RANKS)]:
-        raise ValueError(f'NODE_RANK must be 0 to {RANKS - 1}')
+    if rank not in [str(r) for r in range(sparks)]:
+        raise ValueError(f'NODE_RANK must be 0 to {sparks - 1}')
     rank = int(rank)
     master = str(ipaddress.IPv4Address(environ.get('MASTER_ADDR', '')))
     master_port = environ.get('MASTER_PORT', '29610')
@@ -153,21 +188,25 @@ def launch(environ):
     # they change what is reported, not what is computed.
     env = {key: value for key, value in environ.items()
            if not key.startswith('ATLAS_') or key.startswith('ATLAS_LOG_')}
-    env.update(RING)
-    env.update(ring_rails(environ))
+    env.update(FABRIC, ATLAS_RDMA_TOPOLOGY=topology)
+    env.update(fabric_rails(environ, rank, sparks, topology))
     env.update(NCCL, NCCL_SOCKET_IFNAME=interface)
     env.update(MODEL, ATLAS_DSV41_ROWS=str(chosen['prefill_rows']))
+    if sparks == 3:
+        env.update(TP3_EXTRA)
     argv = ['/usr/local/bin/spark', 'serve', model,
             '--port', str(chosen['port'] + rank), '--no-tui', '--model-name', name,
-            '--rank', str(rank), '--world-size', str(RANKS), '--ep-size', str(RANKS), '--tp-size', '1',
+            '--rank', str(rank), '--world-size', str(sparks), '--ep-size', str(sparks), '--tp-size', '1',
             '--master-addr', master, '--master-port', master_port,
             '--max-seq-len', str(chosen['context']),
             '--max-num-seqs', '16', '--max-batch-size', '16',
-            '--max-prefill-tokens', str(chosen['prefill_rows']),
-            '--vision-max-request-rows', '65536',
-            '--vision-max-inflight-rows', '131072',
-            '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
-            '--request-timeout', '0', '--enable-prefix-caching']
+            '--max-prefill-tokens', str(chosen['prefill_rows'])]
+    if sparks == 3:
+        argv += ['--gpu-memory-utilization', '0.99']
+    argv += ['--vision-max-request-rows', '65536',
+             '--vision-max-inflight-rows', '131072',
+             '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
+             '--request-timeout', '0', '--enable-prefix-caching']
     if chosen['drafts']:
         d = chosen['drafts']
         ladder = f'1:{d},2:{min(d, 5)},4:{min(d, 5)},8:{min(d, 5)},16:{min(d, 2)}'

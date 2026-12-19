@@ -1,61 +1,57 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
-![SparkSeek v0.4.0 — DeepSeek-V4.1-Flash-1214 on four NVIDIA DGX Sparks](docs/banner.png)
+![SparkSeek v0.5.0 — DeepSeek-V4.1-Flash-1214 lossless on three or four NVIDIA DGX Sparks](docs/banner.png)
 
 # SparkSeek
 
-DeepSeek-V4.1-Flash-1214 on NVIDIA DGX Sparks, served by the
+DeepSeek-V4.1-Flash-1214 on **three or four** NVIDIA DGX Sparks, served by the
 [Atlas](https://github.com/Enntity/atlas) inference engine. It is the sibling
 of [SparkGLM](https://github.com/Enntity/sparkglm) and
 [SparkQwen](https://github.com/Enntity/sparkqwen), and follows their rules:
 a pinned engine, weights loaded as published unless an option says otherwise,
 and receipts for every claim.
 
-**Status: v0.4.3 serves DeepSeek-V4.1-Flash-1214 lossless as published on four
-Sparks — #1 on [SparkModelBench](https://github.com/Enntity/sparkmodelbench)
-at `93.1 / 100` SparkIndex** (+16.0 points over #2 Flare at `77.1`, +17.8 over
-#3 dsgb10 at `75.3`). `./start.sh` prepares the pinned engine
-(`1d2f3574c`, [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529))
-and serves the full 1214 release over a four-Spark ConnectX-7 RDMA ring with
-1M-token default context (2M+ token KV pool), 32K CED prefill with chain-aware
-exact Marconi prefix caching (4 GiB aux budget + branch-point checkpoints),
-fused SM121 L1/L3 decode and wide MoE kernels, Markov speculative tree drafting
-with 0-ULP FP8 certified HeadPick, piecewise single- and multi-sequence CUDA
-graphs, multi-rank batched short-prompt prefill, native multi-image ViT vision
-(chunk-sized 34,832-row window, 65K vision rows/request), DSML tool calling
-(65K default tool output cap), and adaptive copy speculation. Three Sparks are
-[not served yet](#three-sparks).
+**Status: v0.5.0 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
+3 Sparks (TP=3, switchless RDMA chain or K3 triangle ring) and 4 Sparks (TP=4,
+closed RDMA ring) from the same image and config.** Set `WORKER` in `.env` to
+two hosts for 3 Sparks or three hosts for 4 Sparks and run `./start.sh` —
+cluster size, topology, and per-size defaults are selected automatically.
 
-![SparkSeek v0.4.0 vs Flare on SparkModelBench v2 (4x DGX Spark)](docs/sparkseek-vs-flare.png)
+`./start.sh` prepares the pinned engine (`41fdbbc2b`,
+[Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529)) and serves
+the full unmodified 1214 release with 1M-token context window (2M+ live KV
+tokens on 4 Sparks, 686K live KV tokens on 3 Sparks), exact Marconi prefix
+caching, CQSP-64 encoder prefill, SM121 MXFP4 fused prefill indexer, GPU-planned
+96×192 W1W3 + L2-banded 128×256 W2 prefill MoE, SM121 L1/L3 decode and wide MoE
+kernels, zero-forward 3-rank RDMA chain ReduceScatter + AllToAll, shipped 3L
+DSpark Markov tree drafting (`--drafts 7`) with 0-ULP BF16-certified `HeadPick`,
+piecewise single- and multi-sequence CUDA graphs up to 16 concurrent sequences,
+native multi-image ViT vision on rank 0, DSML tool calling (`65K` output cap),
+and adaptive copy speculation.
 
-Measured on four Sparks on the full 7-lane non-portable
-[SparkModelBench v2 receipt](results/2026-12-15-sparkmodelbench-v040/RESULT.md)
-(published run `deepseek-v41-flash-1214-sparkseek-v040-tp4`, lossless native
-weights, 1M context, baked GB10 defaults):
+![SparkSeek v0.5.0 — 4x Ring vs 3x Chain on SparkModelBench](docs/sparkseek-v050-tp3-launch.png)
 
-- **SparkIndex composite (`93.1 / 100`, #1)**: Quality & Gates `21.7/25`
-  (`10/12` RigMark Quality, `15/15` decode gates), Fidelity & Needles `20.0/20`,
-  Prefill `15.0/15`, Staggered C4 `19.0/20`, Decode `9.6/12`, Concurrency `7.9/8`.
-- **Fidelity & long-context needles (`20.0 / 20`)**: **24/24** 2-hop needles
-  from 16K to 131K in `91.12 s` (faster than Flare's `92.08 s`) and exact
-  prompt logprobs (**1.29552** short NLL, **0.55425** 32K NLL, 0 non-finite).
-- **Prefill & exact Marconi replay (`15.0 / 15`)**: cold prefill sustains
-  **8,419 tok/s** (8K), **9,756 tok/s** (32K), **9,867 tok/s** (64K),
-  **9,604 tok/s** (131K), and **8,729 tok/s** (262K); warm Marconi exact replay
-  hits **96.5K** (8K, `0.09 s`), **288.7K** (32K, `0.11 s`), **466.1K** (64K,
-  `0.14 s`), **662.6K** (131K, `0.20 s`), and **819.1K tok/s** at 262K
-  (`0.32 s`, **93.8×** over cold).
-- **Decode (`--drafts 7`, tree spec + 0-ULP HeadPick)**: **109.14 tok/s** Code
-  (peak 130.8 tok/s), **70.09 tok/s** Prose, and **151.65 tok/s** Structured;
-  all 15/15 RigMark decode gates passed.
-- **Concurrency & Staggered C4**: **81.09 / 86.16** (C=1), **117.49 / 64.04**
-  (C=2), **179.57 / 50.25** (C=4, TTFT `0.35 s`), and **247.71 / 34.84** agg /
-  per-stream tok/s at C=8 (TTFT `0.54 s`); Staggered C4 completes in **18.65 s**
-  median wall with **1.83 s** longest visible gap (`<= 2.0 s`, 100% completion).
-- **Multimodal, tools, and C=16**: native ViT vision, `deepseek_v41` DSML tool
-  calling, copy speculation up to 372 tok/s on verbatim file rewrites, and
-  batched multi-sequence serving up to C=16 ([`0.3.0` receipt](results/2026-12-15-four-sparks-1214/RESULT.md)).
+Measured on the full 7-lane non-portable
+[SparkModelBench](https://github.com/Enntity/sparkmodelbench) suite at
+`--effort low` (lossless native weights, 1M context, zero sampling clamp, zero
+harness errors):
 
-Prior receipts: [2026-12-15 (`0.3.0`)](results/2026-12-15-four-sparks-1214/RESULT.md),
+| Metric | 4× DGX Spark Ring ([receipt](results/2026-12-17-sparkmodelbench-v050-tp4/RESULT.md)) | 3× DGX Spark Chain ([receipt](results/2026-12-18-sparkmodelbench-v050-tp3/RESULT.md)) | 3× / 4× |
+|---|---:|---:|---:|
+| **SparkIndex** (native, 0 lossy flags) | **91.4 / 100** | **81.8 / 100** | **89.5%** |
+| **Decode · Code / Prose / Structured** (15/15 gates) | **117.81 / 75.47 / 161.12 tok/s** | **89.78 / 58.67 / 122.81 tok/s** | **76.2%–77.7%** |
+| **Cold Prefill · 8K / 32K / 64K / 131K / 262K** | **10.5K / 13.9K / 14.4K / 14.4K / 14.2K** | **8.0K / 9.9K / 10.1K / 10.2K / 10.1K** | **70.4%–76.1%** |
+| **Warm Marconi Replay · 8K–262K** (100% cached) | **98.2K–893.4K tok/s** (0.08–0.29 s) | **73.7K–338.0K tok/s** (0.11–0.78 s) | exact replay |
+| **Concurrency · C1 / C2 / C4 / C8** (agg tok/s) | **82.4 / 132.6 / 185.1 / 260.7** | **65.0 / 95.1 / 133.9 / 193.4** | **71.7%–78.8%** |
+| **Staggered C4** (4× 15.5K wall / max gap) | **17.15 s** / **0.58 s** | **22.75 s** / **0.75–0.83 s** | **75.4%** |
+| **RigMark Quality** | **10 / 12** | **10 / 12** (identical tasks) | **100%** |
+| **2-Hop Needles** (16K–131K) | **24 / 24** (66.17 s) | **24 / 24** (87.76 s) | **100%** |
+| **Prompt NLL** (short / 32K / overall) | **1.29915 / 0.55530 / 0.87374** (0 NaN) | **1.29656 / 0.55320 / 0.87143** (0 NaN) | exact parity |
+
+Published SparkModelBench runs:
+`deepseek-v41-flash-1214-sparkseek-atlas-fbcf7d9d0-tp4` (4×) and
+`deepseek-v41-flash-1214-sparkseek-v050-tp3` (3×). Prior receipts:
+[2026-12-15 (`0.4.0`)](results/2026-12-15-sparkmodelbench-v040/RESULT.md),
+[2026-12-15 (`0.3.0`)](results/2026-12-15-four-sparks-1214/RESULT.md),
 [2026-12-14 (`0.2.0`)](results/2026-12-14-four-sparks-1214/RESULT.md),
 [2026-11-19](results/2026-11-19-four-sparks-head-pick/RESULT.md), and
 [2026-11-17](results/2026-11-17-four-sparks-base/RESULT.md).
@@ -63,28 +59,30 @@ Prior receipts: [2026-12-15 (`0.3.0`)](results/2026-12-15-four-sparks-1214/RESUL
 ```sh
 git clone https://github.com/Enntity/sparkseek.git
 cd sparkseek
-cp .env.example .env      # set WORKER to the other three Sparks' ssh destinations
+cp .env.example .env      # set WORKER to 2 Sparks (TP=3) or 3 Sparks (TP=4)
 ./start.sh
 ```
 
 ## Requirements
 
-- Four DGX Spark (GB10, 128 GB) systems cabled as a closed ring, each to two
-  neighbours over ConnectX-7, with no switch. Every cabled port needs an IPv4
-  address, and each pair of connected ports a subnet of its own: `start.sh`
-  reads the ring from those subnets. A chain of four is refused, because this
-  release has run on a ring only.
-- The ranks come together over sockets on the rank 0-1 and rank 2-3 links
-  before the ring carries the model's traffic, so every Spark must reach
-  rank 0's address there, the far ones through routes on the hosts.
-  `start.sh` configures no cables, addresses or routes; `./start.sh fabric`
-  shows the ring it found and changes nothing.
+- **Three or four** DGX Spark (GB10, 128 GB) systems cabled over ConnectX-7
+  with no switch (each pair of connected ports on its own IPv4 subnet;
+  `start.sh` reads the topology from those subnets):
+  - **4 Sparks (TP=4):** a closed ring, each Spark cabled to two neighbours. A
+    4-Spark chain is refused.
+  - **3 Sparks (TP=3):** either a **3-node open chain** (three adjacent Sparks
+    from an existing 4-Spark ring, zero physical recabling — rank 0 must be an
+    end of the chain) or a **closed K3 triangle ring**.
+- The ranks come together over sockets on the fabric links before RDMA carries
+  the model's traffic, so every Spark must reach rank 0's fabric address
+  (far ranks through host routes). `start.sh` configures no cables, addresses
+  or routes; `./start.sh fabric` shows the topology it found and changes nothing.
 - Docker with the NVIDIA runtime on every Spark, and passwordless `ssh` from
-  the Spark that runs `start.sh` to the other three, whose users can run
-  `docker`.
+  the Spark that runs `start.sh` to the workers, whose users can run `docker`.
 - About 510 GB free on each Spark's own NVMe for the checkpoint, or an
   existing copy at the same path on every Spark (`CHECKPOINT_DIR` in `.env`).
-- Nothing else using the GPUs' memory. GB10 memory is shared with the host.
+- Nothing else using the GPUs' memory (especially on 3 Sparks, where weights
+  take ~99 GiB per rank). GB10 memory is shared with the host.
 - The GPU clock capped on every Spark: run `./start.sh clock-cap` once (it
   asks for `sudo` on each). Uncapped, a long cold prefill can power a Spark
   off with nothing in any log; SparkGLM measured this on the same hardware
@@ -94,12 +92,13 @@ cp .env.example .env      # set WORKER to the other three Sparks' ssh destinatio
 ## What `./start.sh` does
 
 Run it on the Spark that will serve the API (rank 0). `WORKER` in `.env` names
-the other three in any order; the cables decide the ranks. Each step is skipped
+the other two (TP=3) or three (TP=4) Sparks in any order; the cables decide the
+ranks and whether 3 Sparks run as a chain or a K3 ring. Each step is skipped
 when already done, so running it again restarts the engine.
 
-1. **Checks.** The options, the ring, and `gpu-clock-cap.service` on every
-   Spark (`CLOCK_CAP=0` skips that one), before anything is pulled, downloaded
-   or started.
+1. **Checks.** The options, the fabric topology, and `gpu-clock-cap.service` on
+   every Spark (`CLOCK_CAP=0` skips that one), before anything is pulled,
+   downloaded or started.
 2. **Image.** Pulls `ghcr.io/enntity/atlas-sparkseek:<tag>`, whose tag is the
    git tree of [`install/`](install/). If that image is not published, or
    `BUILD=1` is set, it builds it from source
@@ -114,7 +113,7 @@ when already done, so running it again restarts the engine.
    Sparks. It is served as published: there is no conversion step. With
    `CHECKPOINT_DIR` set, nothing is downloaded: that directory must already
    hold the release on every Spark.
-4. **Serve.** Starts ranks 3, 2 and 1 over ssh, then rank 0 here
+4. **Serve.** Starts the worker ranks over ssh, then rank 0 here
    ([`install/start-node.sh`](install/start-node.sh)), waits for the API (up
    to 30 minutes), and asks it one smoke-test question.
 
@@ -126,9 +125,9 @@ Each is a `start.sh` option and a line in `.env`; the command line wins.
 
 | Option | `.env` | Default | |
 |---|---|---|---|
-| `--sparks N` | `SPARKS` | 4 | Sparks serving together. Only 4 is served so far. |
+| `--sparks N` | `SPARKS` | inferred (3 or 4) | Sparks serving together: 3 or 4. Inferred from `WORKER` (2 workers = 3 Sparks, 3 workers = 4 Sparks) when omitted. |
 | `--drafts N` | `DRAFTS` | 7 | Tokens the release's draft head proposes each step (plus Markov tree speculation), 0 to 15. 0 turns the draft head off. |
-| `--prefill-rows N` | `PREFILL_ROWS` | 32768 | Rows a prefill pass runs together: 8192, 16384 or 32768. Default 32768 fits cleanly per 128 GB Spark at `--drafts 7` and 16 concurrent slots (even up to 1M context). |
+| `--prefill-rows N` | `PREFILL_ROWS` | 12288 (3×) / 32768 (4×) | Rows a prefill pass runs together: `8192`, `12288`, or `16384` on 3 Sparks; `8192`, `12288`, `16384`, or `32768` on 4 Sparks. |
 | `--context N` | `CONTEXT` | 1048576 | The longest sequence, prompt and reply, in tokens; at most the model's 1,048,576. |
 | `--port N` | `PORT` | 8894 | The API's port on rank 0. Rank R also listens on this port + R, on its own loopback. |
 
@@ -144,35 +143,41 @@ of it before exposing it.
 ```sh
 curl -s http://127.0.0.1:8894/v1/chat/completions -H 'Content-Type: application/json' -d '{
   "model": "sparkseek", "max_tokens": 512,
-  "messages": [{"role": "user", "content": "Write a haiku about four small computers."}]}'
+  "messages": [{"role": "user", "content": "Write a haiku about three small computers."}]}'
 ```
 
 Limits of this release:
 
 - Up to 16 concurrent sequences (`--max-num-seqs 16 --max-batch-size 16`) with
   batched speculative drafting and wide L3 MoE across all widths up to C=16.
-- Four Sparks in a closed ring; no other number and no chain.
+- Three Sparks (switchless chain or K3 triangle ring) or four Sparks (closed
+  ring); two Sparks do not fit the unmodified 1214 weights losslessly.
 - No speed or quality figure is claimed for the served engine until its
   receipt is under [`results/`](results/).
 
 ## Three Sparks
 
-Not yet. The pinned engine splits the release's weights four ways, one part a
-rank; three Sparks need a three-way split, which it does not have.
-`--sparks 3`, `SPARKS=3` and a `WORKER` list of two stop with that message
-before anything starts. On two Sparks the release does not fit (the table
-below).
+Supported natively in `v0.5.0` with **zero quality loss** and **zero physical
+recabling**. Listing two worker Sparks in `WORKER` automatically selects
+`SPARKS=3`, `PREFILL_ROWS=12288`, and `chain` or `ring` from `fabric.py`.
+Every weight stays unmodified (16/24/24 uneven attention heads, `K=768` MoE
+slice, 43008/43136/43136 0-ULP BF16-certified `HeadPick`, column-split Engram
+with 262K-slot NVMe cache, zero-forward 3-rank RDMA chain ReduceScatter +
+AllToAll, bounded TP=3 CUDA graph and `state_pool` caches, and glibc allocator
+tuning to keep unified RAM swap-free). Live agreed KV capacity is **686,640
+tokens** (42,915 blocks), leaving the fourth Spark free for other workloads.
 
 ## What fits
 
 From the safetensors headers of each pinned revision
 ([results/2026-10-26-weights](results/2026-10-26-weights/RESULT.md),
-[results/2026-10-30-nvfp4-1017](results/2026-10-30-nvfp4-1017/RESULT.md)), at
-SparkGLM's memory setting (99.3 GiB per Spark for weights and KV):
+[results/2026-10-30-nvfp4-1017](results/2026-10-30-nvfp4-1017/RESULT.md)) and
+live GB10 measurements:
 
 | Sparks | Weights | Per rank | Status |
 |---|---|---|---|
-| **4** | [DeepSeek's 1214 release](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) (FP8 + MXFP4), as published | 74.2 GiB | served by `./start.sh` |
+| **4** | [DeepSeek's 1214 release](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) (FP8 + MXFP4), as published | 74.2 GiB | served by `./start.sh` (TP=4 ring, 2M+ KV tokens) |
+| **3** | [DeepSeek's 1214 release](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) (FP8 + MXFP4), as published | 99.0 GiB | served by `./start.sh` (TP=3 chain or K3 ring, 686K KV tokens) |
 | **2** | [EXL3 2.5 bpw](https://huggingface.co/bertholomus/DeepSeek-V4.1-Flash-1017-EXL3-2.5bpw) by bertholomus, lossy | 87.1 GiB | the only published pack with KV room at TP2; not served yet |
 | 2 | DeepSeek's release | 145.0 GiB | does not fit |
 | 2 | EXL3 2.9 bpw (Mia-AiLab EAQ) | 99.3 GiB | no KV room at 0.88; 4-8M positions at 0.90-0.93 |

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Start one rank of the SparkSeek image on this Spark. Four ranks serve
-# together, joined in a ring: start ranks 3, 2 and 1, then rank 0, which serves
-# the OpenAI API on 127.0.0.1. start.sh runs this on every Spark; it only
-# starts the prepared image and never builds or downloads anything.
+# Start one rank of the SparkSeek image on this Spark. Three or four ranks
+# serve together, joined in an RDMA ring or a three-Spark chain: start the
+# worker ranks first, then rank 0, which serves the OpenAI API on 127.0.0.1.
+# start.sh runs this on every Spark; it only starts the prepared image and
+# never builds or downloads anything.
 #
 # Adapted from SparkGLM's install/start-node.sh (AGPL-3.0-only), whose
 # container flags follow LLooM's Atlas recipe (MIT, LICENSES/MIT-LLooM.txt).
@@ -11,21 +12,24 @@ set -euo pipefail
 usage() {
   cat >&2 <<'EOF'
 usage: start-node.sh --rank 0-3 --leader-address IP --fabric-interface IFACE
-                     --left-hca DEVICE[,DEVICE...] --right-hca DEVICE[,DEVICE...]
+                     --left-hca DEVICE[,DEVICE...]|- --right-hca DEVICE[,DEVICE...]|-
                      --checkpoint DIR --image TAG
-                     [--drafts 0-15] [--prefill-rows 8192|16384|32768] [--context TOKENS]
+                     [--sparks 3|4] [--topology ring|chain]
+                     [--drafts 0-15] [--prefill-rows 8192|12288|16384|32768] [--context TOKENS]
                      [--port PORT] [--cuda-cache DIR] [--name NAME]
 
   --leader-address   rank 0's IPv4 address on the fabric; every rank must reach it
   --fabric-interface this node's network interface for the ranks' startup traffic
-  --left-hca         this node's RDMA devices on its link to rank - 1 (rank 3 for rank 0)
-  --right-hca        this node's RDMA devices on its link to rank + 1 (rank 0 for rank 3)
+  --left-hca         RDMA devices on the link to rank - 1 ('-' on rank 0 of a chain)
+  --right-hca        RDMA devices on the link to rank + 1 ('-' on rank 2 of a chain)
   --checkpoint       the directory holding DeepSeek-V4.1-Flash-1214 as published;
                      mounted read-only at the same path
   --image            the image tag, install/build.sh --tag
+  --sparks           cluster size: 3 or 4 (default 4)
+  --topology         RDMA fabric topology: ring or chain (default ring; chain is 3 Sparks only)
   --drafts           tokens the release's draft head proposes a step (default 7);
                      0 turns it off; the same on every rank
-  --prefill-rows     rows a prefill pass runs together (default 32768)
+  --prefill-rows     rows a prefill pass runs together (default 12288 on 3 Sparks, 32768 on 4)
   --context          the longest sequence, in tokens (default 1048576)
   --port             rank 0's API port (default 8894); rank R listens on PORT + R
   --cuda-cache       persistent CUDA JIT cache (default: ~/.cache/atlas-cuda)
@@ -33,7 +37,7 @@ EOF
   exit 2
 }
 rank="" leader="" iface="" left_hca="" right_hca="" checkpoint="" image=""
-drafts=7 rows=32768 context=1048576 port=8894
+sparks=4 topology=ring drafts=7 rows="" context=1048576 port=8894
 cache="$HOME/.cache/atlas-cuda" name=""
 while [[ $# -gt 0 ]]; do
   [[ $# -ge 2 ]] || usage
@@ -45,6 +49,8 @@ while [[ $# -gt 0 ]]; do
     --right-hca) right_hca=$2 ;;
     --checkpoint) checkpoint=$2 ;;
     --image) image=$2 ;;
+    --sparks) sparks=$2 ;;
+    --topology) topology=$2 ;;
     --drafts) drafts=$2 ;;
     --prefill-rows) rows=$2 ;;
     --context) context=$2 ;;
@@ -55,7 +61,12 @@ while [[ $# -gt 0 ]]; do
   esac
   shift 2
 done
-[[ $rank =~ ^[0-3]$ && -n $leader && -n $checkpoint && -n $image ]] || usage
+[[ $sparks == 3 || $sparks == 4 ]] || usage
+[[ $topology == ring || ($topology == chain && $sparks == 3) ]] || usage
+[[ $rank =~ ^[0-3]$ && $rank -lt $sparks && -n $leader && -n $checkpoint && -n $image ]] || usage
+if [[ -z $rows ]]; then
+  if [[ $sparks == 3 ]]; then rows=12288; else rows=32768; fi
+fi
 # The image checks their ranges (serve.py); here they only have to be numbers.
 for value in "$drafts" "$rows" "$context" "$port"; do
   [[ $value =~ ^[0-9]{1,8}$ ]] || { echo "--drafts, --prefill-rows, --context and --port take whole numbers" >&2; exit 2; }
@@ -75,13 +86,30 @@ check_rails() {
       { echo "RDMA device $rail is missing or down" >&2; exit 2; }
   done
 }
-[[ $iface =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || { echo "a ring needs --fabric-interface" >&2; exit 2; }
-[[ -n $left_hca ]] || { echo "rank $rank needs --left-hca" >&2; exit 2; }
-[[ -n $right_hca ]] || { echo "rank $rank needs --right-hca" >&2; exit 2; }
-# Each side, then both together: the two links must use distinct devices.
-check_rails "$left_hca"
-check_rails "$right_hca"
-check_rails "$left_hca,$right_hca"
+[[ $iface =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || { echo "fabric needs --fabric-interface" >&2; exit 2; }
+[[ $left_hca == - ]] && left_hca=""
+[[ $right_hca == - ]] && right_hca=""
+need_left=1 need_right=1
+if [[ $topology == chain ]]; then
+  ((rank == 0)) && need_left=0
+  ((rank == sparks - 1)) && need_right=0
+fi
+if ((need_left)); then
+  [[ -n $left_hca ]] || { echo "rank $rank needs --left-hca" >&2; exit 2; }
+  check_rails "$left_hca"
+elif [[ -n $left_hca ]]; then
+  echo "rank $rank of a chain must not set --left-hca" >&2; exit 2
+fi
+if ((need_right)); then
+  [[ -n $right_hca ]] || { echo "rank $rank needs --right-hca" >&2; exit 2; }
+  check_rails "$right_hca"
+elif [[ -n $right_hca ]]; then
+  echo "rank $rank of a chain must not set --right-hca" >&2; exit 2
+fi
+if ((need_left && need_right)); then
+  # Both together: the two links must use distinct devices.
+  check_rails "$left_hca,$right_hca"
+fi
 
 [[ $checkpoint == /* && $checkpoint != *,* ]] ||
   { echo "--checkpoint must be an absolute path without commas" >&2; exit 2; }
@@ -99,8 +127,9 @@ docker run -d --name "$name" --restart no --network host --ipc host \
   -e NODE_RANK="$rank" -e MASTER_ADDR="$leader" -e MASTER_PORT=29610 \
   -e FABRIC_INTERFACE="$iface" -e FABRIC_LEFT_HCA="$left_hca" -e FABRIC_RIGHT_HCA="$right_hca" \
   -e MODEL_PATH="$checkpoint" -e SERVED_MODEL_NAME=sparkseek \
+  -e SPARKSEEK_SPARKS="$sparks" -e SPARKSEEK_TOPOLOGY="$topology" \
   -e SPARKSEEK_DRAFTS="$drafts" -e SPARKSEEK_PREFILL_ROWS="$rows" \
   -e SPARKSEEK_CONTEXT="$context" -e SPARKSEEK_PORT="$port" \
   -e CUDA_CACHE_PATH=/atlas-cuda-cache -e CUDA_CACHE_MAXSIZE=4294967296 \
   "$image"
-echo "started $name (rank $rank); follow with: docker logs -f $name"
+echo "started $name (rank $rank/$sparks, $topology); follow with: docker logs -f $name"

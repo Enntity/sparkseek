@@ -57,6 +57,7 @@ class NodeLaunch(unittest.TestCase):
                              '-e FABRIC_INTERFACE=enP2p1s0f0np0 ',
                              f'-e FABRIC_LEFT_HCA={LEFT} ', f'-e FABRIC_RIGHT_HCA={RIGHT} ',
                              f'-e MODEL_PATH={checkpoint} ', '-e SERVED_MODEL_NAME=sparkseek ',
+                             '-e SPARKSEEK_SPARKS=4 ', '-e SPARKSEEK_TOPOLOGY=ring ',
                              '-e SPARKSEEK_DRAFTS=7 ', '-e SPARKSEEK_PREFILL_ROWS=32768 ',
                              '-e SPARKSEEK_CONTEXT=1048576 ', '-e SPARKSEEK_PORT=8894 ',
                              f'--mount type=bind,src={checkpoint},dst={checkpoint},readonly '):
@@ -85,6 +86,27 @@ class NodeLaunch(unittest.TestCase):
             for want in ('--name trial ', '-e SPARKSEEK_DRAFTS=0 ', '-e SPARKSEEK_PREFILL_ROWS=16384 ',
                          '-e SPARKSEEK_CONTEXT=65536 ', '-e SPARKSEEK_PORT=9000 '):
                 self.assertIn(want, calls[0])
+
+    def test_three_spark_chain_and_ring_node_launches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, start = fake_node(Path(tmp))
+            # Rank 0 of a 3-Spark chain takes '-' for left-hca and defaults to 12288 prefill rows.
+            run, calls = start('--sparks', '3', '--topology', 'chain', rank='0', left_hca='-', right_hca=RIGHT)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            call = calls[0] + ' '
+            for want in ('-e SPARKSEEK_SPARKS=3 ', '-e SPARKSEEK_TOPOLOGY=chain ',
+                         '-e SPARKSEEK_PREFILL_ROWS=12288 ', '-e FABRIC_LEFT_HCA= ',
+                         f'-e FABRIC_RIGHT_HCA={RIGHT} '):
+                self.assertIn(want, call)
+            # Rank 2 of a 3-Spark chain takes '-' for right-hca.
+            run, calls = start('--sparks', '3', '--topology', 'chain', rank='2', left_hca=LEFT, right_hca='-')
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn('-e FABRIC_RIGHT_HCA= ', calls[0] + ' ')
+            # Chain on 4 Sparks or rank 3 on 3 Sparks is refused.
+            run, calls = start('--sparks', '4', '--topology', 'chain', rank='0', left_hca='-', right_hca=RIGHT)
+            self.assertEqual((run.returncode, calls), (2, []))
+            run, calls = start('--sparks', '3', '--topology', 'ring', rank='3')
+            self.assertEqual((run.returncode, calls), (2, []))
 
     def test_a_bad_launch_never_reaches_docker(self):
         with tempfile.TemporaryDirectory() as tmp:

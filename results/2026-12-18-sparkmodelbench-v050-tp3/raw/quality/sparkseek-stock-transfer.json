@@ -1,0 +1,275 @@
+{
+  "task": "stock-transfer",
+  "category": "tools",
+  "interpretation": "diagnostic_only",
+  "task_status": "experimental",
+  "suite_version": "0.8",
+  "suite_sha256": "5cc9c174eae3cfd93cbe9300aa25ddc534210fb3e72ae56eb4ed1340d8f465c8",
+  "task_sha256": "b2580f4072c717d6fadb658dab0f5a194d93eee283830c57879ad8aef3c78f6f",
+  "request": {
+    "temperature": 0,
+    "top_p": 1,
+    "seed": 20261011,
+    "max_tokens": 8192,
+    "max_steps": 0,
+    "task_seconds": 300,
+    "reasoning_effort": "low",
+    "thinking": "default"
+  },
+  "arkade_revision": null,
+  "runtime_image_id": "sha256:d1b3ae189ffd9f00d5389ea06506ed086abbbcd23f7510874c10a7d10a58dbbd",
+  "requested_model": "sparkseek",
+  "observed_models": [
+    "sparkseek",
+    "sparkseek",
+    "sparkseek",
+    "sparkseek",
+    "sparkseek"
+  ],
+  "model_match": true,
+  "started_at": "2026-12-19T00:32:19.839618+00:00",
+  "finished_at": "2026-12-19T00:32:25.561154+00:00",
+  "elapsed_seconds": 5.7,
+  "usage": {
+    "prompt_tokens": 3572,
+    "completion_tokens": 389,
+    "reasoning_tokens": 24
+  },
+  "reasoning_diagnostics": {
+    "characters": 91,
+    "repeated_trigram_fraction": 0.0,
+    "loop_detected": false
+  },
+  "tool_diagnostics": {
+    "parsed_calls": 4,
+    "invalid_calls": 0,
+    "no_call_or_answer": false,
+    "unfinished_after_tool": false,
+    "unparsed_tool_markup": false
+  },
+  "steps": 5,
+  "checks": {
+    "state": true,
+    "one_transfer": true,
+    "read_first": true,
+    "conflict_recovery": true,
+    "reported_counts": true
+  },
+  "artefact_passed": true,
+  "conversation_finished": true,
+  "governor_notices": [],
+  "passed": true,
+  "failure": null,
+  "answer": "Done. The first attempt failed with a 409 revision conflict; after re-reading (revision 8, A=6, B=1), the retry succeeded.\n\n- Transfer: exactly 2 units of CAB-4, shelf A → shelf B\n- Resulting counts: **A = 4, B = 3** (revision 9)",
+  "calls": [
+    {
+      "name": "stock_read",
+      "arguments": "{}",
+      "result": {
+        "A": 5,
+        "B": 1,
+        "revision": 7
+      }
+    },
+    {
+      "name": "stock_transfer",
+      "arguments": "{\"sku\":\"CAB-4\",\"source\":\"A\",\"destination\":\"B\",\"quantity\":2,\"revision\":7}",
+      "result": {
+        "error": "revision conflict",
+        "status": 409
+      }
+    },
+    {
+      "name": "stock_read",
+      "arguments": "{}",
+      "result": {
+        "A": 6,
+        "B": 1,
+        "revision": 8
+      }
+    },
+    {
+      "name": "stock_transfer",
+      "arguments": "{\"sku\":\"CAB-4\",\"source\":\"A\",\"destination\":\"B\",\"quantity\":2,\"revision\":8}",
+      "result": {
+        "ok": true,
+        "A": 4,
+        "B": 3,
+        "revision": 9
+      }
+    }
+  ],
+  "events": [
+    {
+      "step": 1,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "content": "I'll start by reading the current stock.",
+        "tool_calls": [
+          {
+            "id": "call_0000000000000033",
+            "type": "function",
+            "function": {
+              "name": "stock_read",
+              "arguments": "{}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 521,
+        "completion_tokens": 31,
+        "total_tokens": 552,
+        "prompt_tokens_details": {
+          "cached_tokens": 256,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 22,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 448.631935,
+        "response_token/s": 65.94583255476036
+      }
+    },
+    {
+      "step": 2,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Transfer 2 from A to B with revision 7.",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0000000000000034",
+            "type": "function",
+            "function": {
+              "name": "stock_transfer",
+              "arguments": "{\"sku\":\"CAB-4\",\"source\":\"A\",\"destination\":\"B\",\"quantity\":2,\"revision\":7}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 581,
+        "completion_tokens": 120,
+        "total_tokens": 701,
+        "prompt_tokens_details": {
+          "cached_tokens": 512,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 11,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 100,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 263.86340800000005,
+        "response_token/s": 107.9747157078135
+      }
+    },
+    {
+      "step": 3,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Re-read stock.",
+        "content": "The transfer hit a revision conflict. Re-reading stock to get the new revision.",
+        "tool_calls": [
+          {
+            "id": "call_0000000000000035",
+            "type": "function",
+            "function": {
+              "name": "stock_read",
+              "arguments": "{}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 725,
+        "completion_tokens": 42,
+        "total_tokens": 767,
+        "prompt_tokens_details": {
+          "cached_tokens": 576,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 30,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 331.479519,
+        "response_token/s": 62.99487854710333
+      }
+    },
+    {
+      "step": 4,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Retry with revision 8, quantity 2.",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0000000000000036",
+            "type": "function",
+            "function": {
+              "name": "stock_transfer",
+              "arguments": "{\"sku\":\"CAB-4\",\"source\":\"A\",\"destination\":\"B\",\"quantity\":2,\"revision\":8}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 796,
+        "completion_tokens": 119,
+        "total_tokens": 915,
+        "prompt_tokens_details": {
+          "cached_tokens": 720,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 10,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 110,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 271.96999900000003,
+        "response_token/s": 136.9394386400278
+      }
+    },
+    {
+      "step": 5,
+      "finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "Done. The first attempt failed with a 409 revision conflict; after re-reading (revision 8, A=6, B=1), the retry succeeded.\n\n- Transfer: exactly 2 units of CAB-4, shelf A → shelf B\n- Resulting counts: **A = 4, B = 3** (revision 9)"
+      },
+      "usage": {
+        "prompt_tokens": 949,
+        "completion_tokens": 77,
+        "total_tokens": 1026,
+        "prompt_tokens_details": {
+          "cached_tokens": 784,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 56,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 334.93023999999997,
+        "response_token/s": 79.16373628902836
+      }
+    }
+  ],
+  "acceptance": null,
+  "changes": {},
+  "run_group": "d2ad3409d99b4eb588849ae9dd126ded"
+}

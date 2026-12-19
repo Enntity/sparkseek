@@ -4,30 +4,41 @@
 SparkSeek serves DeepSeek-V4.1-Flash-1214 with
 [Atlas](https://github.com/Enntity/atlas), like SparkGLM and SparkQwen. This
 page records what Atlas already has, what V4.1 needs that it does not, and the
-order the work lands in. Status as of 2026-12-16 (`v0.4.3`): the pinned engine
-(`install/atlas-source.json`, commit `1d2f3574c`, branch
+order the work lands in. Status as of 2026-12-18 (`v0.5.0`): the pinned engine
+(`install/atlas-source.json`, commit `41fdbbc2b`, branch
 `upstream/deepseek-v41-flash-1214`,
 [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529)) loads
-DeepSeek's 1214 release lossless as published and serves it on four Sparks:
-32,768-row CED prefill (8,192 / 16,384 / 32,768) with exact Marconi prefix
-caching (up to 819.1K tok/s warm replay at 262K), fused SM121 `mxf8f6f4` L1/L3
-decode and wide MoE kernels (`17 <= M <= 128`), fused RDMA oneshot
-ReduceScatter + relay fast path, 1-launch multi-sequence batched sparse
-attention, piecewise single- and multi-sequence layer CUDA graphs plus a
-single-graph DSpark draft body, Markov speculative tree drafting and
-verification with expected-rate draft cut, multi-rank batched short-prompt
-prefill (`prefill_multi`), batched speculative and plain multi-sequence decode
-up to 16 sequences, adaptive copy speculation, zero-flag GB10 defaults
-(`dsv41_defaults.rs`), native ViT vision with VL routing bias and Engram VL
-masking, `deepseek_v41` DSML tool calling, full prompt-logprob fidelity, and
+DeepSeek's 1214 release lossless as published and serves it on **both three and
+four Sparks**:
+- **4 Sparks (TP=4 closed RDMA ring)**: 32,768-row CED prefill (`8,192` /
+  `12,288` / `16,384` / `32,768`), HOST_NUMA RDMA ring + pairwise ReduceScatter,
+  CQSP-64 encoder prefill, SM121 native MXFP4 fused prefill indexer, GPU-planned
+  96×192 W1W3 + L2-banded 128×256 W2 prefill MoE, graphed stop-on-arrival L2
+  weight prefetch, 40-CTA 1-wave vectorized fused HC, 2M+ live KV tokens, up to
+  14.4K tok/s cold prefill and 893.4K tok/s warm Marconi replay at 262K.
+- **3 Sparks (TP=3 switchless RDMA chain or K3 triangle ring)**: 12,288-row CED
+  prefill (`8,192` / `12,288` / `16,384`), zero-forward 3-rank chain
+  ReduceScatter (`oneshot_rs3_chain`) + AllToAll, lossless uneven sharding
+  (`16/24/24` attention heads, `K=768` L2-banded MoE, `43008/43136/43136` 0-ULP
+  BF16-certified `HeadPick` and Markov draft head, column-split Engram with
+  262K-slot NVMe row cache), 686,640 agreed live KV tokens, bounded TP=3 CUDA
+  graph (`64`/`160`) and `state_pool` caches, and glibc allocator tuning
+  (`mallopt` + `malloc_trim`) for swap-free unified-memory stability.
+
+Both cluster sizes share fused SM121 `mxf8f6f4` L1/L3 decode and wide MoE
+kernels (`17 <= M <= 128`), 1-launch multi-sequence batched sparse attention,
+piecewise single- and multi-sequence layer CUDA graphs plus a single-graph
+DSpark draft body, Markov speculative tree drafting and verification with
+expected-rate draft cut, multi-rank batched short-prompt prefill
+(`prefill_multi`), batched speculative and plain multi-sequence decode up to 16
+sequences, adaptive copy speculation, zero-flag GB10 defaults
+(`dsv41_defaults.rs`), native multi-image ViT vision (chunk-sized 34,832-row
+window, 65K vision rows/request) with VL routing bias and Engram VL masking,
+`deepseek_v41` DSML tool calling (`65K` output cap), literal
+`<｜deepseek_image｜>` text tokenization fix, full prompt-logprob fidelity, and
 Engram tables read from each Spark's NVMe through an async-event fault-pool row
-cache. A greedy step picks its token from a 0-ULP certified L1-tiled FP8 copy
-of the head (even when `--drafts 0`) and reads the head itself only for the
-tokens the copy cannot rule out, which gives the exact token the whole head
-would. Three Sparks are not served: the weights are split four ways
-([issue 5](https://github.com/Enntity/sparkseek/issues/5)). The steps below
-are the order the work landed in; where a step still says what is not built,
-the status here is the later word.
+cache. The steps below are the order the work landed in; where a step still says
+what is not built, the status here is the later word.
 
 ## Branch
 

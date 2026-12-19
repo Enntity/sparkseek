@@ -97,7 +97,8 @@ def run_start(*arguments, env_text='WORKER="b c d"\n', hosts=HOSTS, smoke=OK, do
 
 
 def setting(call, name):
-    return call.split(f'-e {name}=')[1].split()[0]
+    tail = call.split(f'-e {name}=')[1]
+    return '' if tail.startswith(' ') else tail.split()[0]
 
 
 class FourSparks(unittest.TestCase):
@@ -197,36 +198,54 @@ class ThreeSparks(unittest.TestCase):
         # Before any ssh, Docker call or model directory.
         self.assertEqual((result.ssh, result.docker, result.models), ([], [], False))
 
-    def test_three_sparks_stop_early_with_the_reason(self):
-        reason = ('three Sparks are not served yet: they need the weights split three ways, '
-                  'and the pinned engine splits them four ways only')
-        for action in ('up', 'fabric', 'build', 'download', 'status'):
-            for arguments, env_text in ((('--sparks', '3'), 'WORKER="b c"\n'),
-                                        (('--sparks', '3'), 'WORKER="b c d"\n'),
-                                        ((), 'WORKER="b c"\nSPARKS=3\n')):
-                with self.subTest(action=action, arguments=arguments, env_text=env_text):
-                    result, _ = run_start(action, *arguments, env_text=env_text, downloaded=False)
-                    self.assert_refused(result, reason)
+    def test_two_workers_infer_three_sparks_and_start_chain(self):
+        # Three adjacent Sparks of a 4-Spark ring (here-b-c) form a switchless chain.
+        without = topology_fixtures.without
+        chain3 = {
+            'here': without(RING[0], topology_fixtures.C, topology_fixtures.D),
+            'b': RING[1],
+            'c': without(RING[2], topology_fixtures.C, topology_fixtures.D),
+        }
+        result, _ = run_start(env_text='WORKER="b c"\n', hosts=chain3)
+        self.assertEqual(result.code, 0, result.err)
+        self.assertEqual([setting(c, 'NODE_RANK') for c in result.runs], ['2', '1', '0'])
+        for call in result.runs:
+            self.assertEqual(setting(call, 'SPARKSEEK_SPARKS'), '3')
+            self.assertEqual(setting(call, 'SPARKSEEK_TOPOLOGY'), 'chain')
+            self.assertEqual(setting(call, 'SPARKSEEK_PREFILL_ROWS'), '12288')
+        # Rank 2 (left only), rank 1 (both), rank 0 (right only).
+        self.assertEqual(
+            [(setting(c, 'FABRIC_LEFT_HCA'), setting(c, 'FABRIC_RIGHT_HCA')) for c in result.runs],
+            [(F0, ''), (F0, F1), ('', F0)],
+        )
+        self.assertIn('ready: http://127.0.0.1:8894/v1 model sparkseek', result.out)
 
-    def test_a_worker_list_of_two_is_three_sparks(self):
-        result, _ = run_start(env_text='WORKER="b c"\n', downloaded=False)
-        self.assert_refused(result, 'three Sparks are not served yet',
-                            'WORKER lists 2 ssh destinations; --sparks 4 needs 3')
+    def test_three_spark_k3_triangle_ring_starts_ring(self):
+        k3 = dict(zip(('here', 'b', 'c'), topology_fixtures.RING3))
+        result, _ = run_start('--sparks', '3', env_text='WORKER="b c"\n', hosts=k3)
+        self.assertEqual(result.code, 0, result.err)
+        self.assertEqual([setting(c, 'NODE_RANK') for c in result.runs], ['2', '1', '0'])
+        for call in result.runs:
+            self.assertEqual(setting(call, 'SPARKSEEK_SPARKS'), '3')
+            self.assertEqual(setting(call, 'SPARKSEEK_TOPOLOGY'), 'ring')
+            self.assertEqual(setting(call, 'SPARKSEEK_PREFILL_ROWS'), '12288')
 
     def test_the_worker_list_must_match(self):
         for workers, count in (('b', 1), ('b c d e', 4)):
             result, _ = run_start(env_text=f'WORKER="{workers}"\n', downloaded=False)
             self.assert_refused(result, f'WORKER lists {count} ssh destinations; --sparks 4 needs 3')
-            self.assertNotIn('three Sparks', result.err)
+        result, _ = run_start('--sparks', '3', env_text='WORKER="b c d"\n', downloaded=False)
+        self.assert_refused(result, 'WORKER lists 3 ssh destinations; --sparks 3 needs 2')
         result, _ = run_start(env_text='', downloaded=False)
         self.assertNotEqual(result.code, 0)
         self.assertIn('set WORKER in .env', result.err)
 
     def test_other_numbers_of_sparks_and_bad_options_stop_early(self):
-        for arguments, message in [(('--sparks', '2'), '--sparks must be 4'),
-                                   (('--sparks', '1'), '--sparks must be 4'),
-                                   (('--sparks', '8'), '--sparks must be 4'),
-                                   (('--prefill-rows', '4096'), '--prefill-rows must be 8192, 16384 or 32768'),
+        for arguments, message in [(('--sparks', '2'), '--sparks must be 3 or 4'),
+                                   (('--sparks', '1'), '--sparks must be 3 or 4'),
+                                   (('--sparks', '8'), '--sparks must be 3 or 4'),
+                                   (('--prefill-rows', '4096'), '--prefill-rows must be 8192, 12288, 16384 or 32768'),
+                                   (('--sparks', '3', '--prefill-rows', '32768'), 'on 3 Sparks'),
                                    (('--drafts', '16'), '--drafts must be 0'),
                                    (('--context', '0'), '--context must be 1 to 1048576'),
                                    (('--port', '80'), '--port must be 1024'),

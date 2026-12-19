@@ -22,6 +22,13 @@ RING = [
     f'{A} 192.0.2.34/28\n{C} 192.0.2.65/28\n{B} 192.0.2.50/28\n{D} 192.0.2.81/28',
     f'{A} 192.0.2.97/28\n{C} 192.0.2.66/28\n{B} 192.0.2.113/28\n{D} 192.0.2.82/28',
 ]
+# A K3 triangle ring of three, two rails on each link: 0-1 on .0/28 and .16/28,
+# 1-2 on .32/28 and .48/28, 2-0 on .96/28 and .112/28.
+RING3 = [
+    f'{A} 192.0.2.1/28\n{C} 192.0.2.98/28\n{B} 192.0.2.17/28\n{D} 192.0.2.114/28',
+    f'{A} 192.0.2.2/28\n{C} 192.0.2.33/28\n{B} 192.0.2.18/28\n{D} 192.0.2.49/28',
+    f'{A} 192.0.2.34/28\n{C} 192.0.2.97/28\n{B} 192.0.2.50/28\n{D} 192.0.2.113/28',
+]
 F0, F1 = f'{A.split()[0]},{B.split()[0]}', f'{C.split()[0]},{D.split()[0]}'
 
 
@@ -72,8 +79,28 @@ class Topology(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'neither a ring nor a chain'):
             fabric.topology(broken)
 
-    def test_it_takes_four_sparks(self):
-        with self.assertRaisesRegex(ValueError, 'four'):
+    def test_three_sparks_support_both_chain_and_k3_ring(self):
+        # 3-node open chain (zero recabling from a 4-Spark ring).
+        chain3 = [without(RING[0], C, D), RING[1], without(RING[2], C, D)]
+        ranks = fabric.topology(chain3)
+        self.assertEqual({r['topology'] for r in ranks}, {'chain'})
+        self.assertEqual([r['host'] for r in ranks], [0, 1, 2])
+        self.assertEqual([(r['left'], r['right']) for r in ranks],
+                         [('', F0), (F0, F1), (F0, '')])
+        self.assertEqual({r['leader'] for r in ranks}, {'192.0.2.17'})
+        self.assertEqual([r['interface'] for r in ranks],
+                         ['enP2p1s0f0np0', 'enP2p1s0f0np0', 'enP2p1s0f0np0'])
+        # 3-node closed K3 triangle ring.
+        ranks_k3 = fabric.topology(RING3)
+        self.assertEqual({r['topology'] for r in ranks_k3}, {'ring'})
+        self.assertEqual([r['host'] for r in ranks_k3], [0, 1, 2])
+        self.assertEqual([(r['left'], r['right']) for r in ranks_k3],
+                         [(F1, F0), (F0, F1), (F0, F1)])
+        self.assertEqual([r['interface'] for r in ranks_k3],
+                         ['enP2p1s0f0np0', 'enP2p1s0f0np0', 'enP2p1s0f1np1'])
+
+    def test_it_takes_three_or_four_sparks(self):
+        with self.assertRaisesRegex(ValueError, 'three or four'):
             fabric.topology(RING[:2])
 
     def test_the_command_prints_one_line_a_rank_and_fails_cleanly(self):
@@ -83,7 +110,11 @@ class Topology(unittest.TestCase):
         self.assertEqual(run.stdout.splitlines()[0],
                          f'0 0 ring enP2p1s0f0np0 192.0.2.17 {F1} {F0}')
         self.assertEqual(len(run.stdout.splitlines()), 4)
-        for arguments in (['topology', *RING[:3]], ['topology', *RING[:3], 'dev0 eth0 not-an-address'], []):
+        run3 = subprocess.run([sys.executable, str(ROOT/'fabric.py'), 'topology', *RING3],
+                              capture_output=True, text=True)
+        self.assertEqual(run3.returncode, 0, run3.stderr)
+        self.assertEqual(len(run3.stdout.splitlines()), 3)
+        for arguments in (['topology', *RING[:2]], ['topology', *RING[:3], 'dev0 eth0 not-an-address'], []):
             run = subprocess.run([sys.executable, str(ROOT/'fabric.py'), *arguments],
                                  capture_output=True, text=True)
             self.assertEqual(run.returncode, 2)

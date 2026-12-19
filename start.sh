@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# SparkSeek: DeepSeek-V4.1-Flash-1214 on four DGX Sparks, served by Atlas. Run on the
-# Spark that will serve the API (rank 0); WORKER names the other three, driven over ssh.
+# SparkSeek: DeepSeek-V4.1-Flash-1214 on three or four DGX Sparks, served by Atlas.
+# Run on the Spark that will serve the API (rank 0); WORKER names the other two
+# (TP=3) or three (TP=4) Sparks, driven over ssh.
 #
 #   ./start.sh [options]    prepare whatever is missing, then serve
 #   ./start.sh fabric       inspect the selected ports without changing anything
@@ -13,9 +14,9 @@
 #   ./start.sh build | download    run one preparation step
 #
 # Options, each also a line in .env (.env.example):
-#   --sparks N          Sparks serving together (SPARKS; 4, the only number served so far)
+#   --sparks N          Sparks serving together: 3 or 4 (SPARKS; inferred from WORKER if unset)
 #   --drafts N          tokens the draft head proposes a step; 0 turns it off (DRAFTS; 7)
-#   --prefill-rows N    rows a prefill pass runs together, 8192, 16384 or 32768 (PREFILL_ROWS; 32768)
+#   --prefill-rows N    rows a prefill pass runs together (PREFILL_ROWS; 12288 on 3 Sparks, 32768 on 4)
 #   --context N         the longest sequence, in tokens (CONTEXT; 1048576)
 #   --port N            the API's port on rank 0 (PORT; 8894)
 #
@@ -25,7 +26,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 if [[ ${1:-} == --version ]]; then exec python3 install/serve.py --version; fi
 usage() { sed -n '6,20p' "$0" >&2; exit 2; }
 if [[ -f .env ]]; then set -a; . ./.env; set +a; fi
-SPARKS=${SPARKS:-4} DRAFTS=${DRAFTS:-7} PREFILL_ROWS=${PREFILL_ROWS:-32768}
+SPARKS=${SPARKS:-} DRAFTS=${DRAFTS:-7} PREFILL_ROWS=${PREFILL_ROWS:-}
 CONTEXT=${CONTEXT:-1048576} PORT=${PORT:-8894}
 words=()
 while (($#)); do
@@ -48,17 +49,27 @@ set -- ${words[@]+"${words[@]}"}
 action=${1:-up}
 case $action in up | fabric | clock-cap | build | download | stop | status | logs) ;; *) usage ;; esac
 
+# Infer SPARKS from WORKER (2 workers -> 3 Sparks, 3 workers -> 4 Sparks) when
+# neither --sparks nor SPARKS= was set explicitly.
+workers=()
+if [[ -n ${WORKER:-} ]]; then
+  read -r -a workers <<< "$WORKER"
+fi
+if [[ -z $SPARKS ]]; then
+  if ((${#workers[@]} == 2)); then SPARKS=3; else SPARKS=4; fi
+fi
+if [[ -z $PREFILL_ROWS ]]; then
+  if [[ $SPARKS == 3 ]]; then PREFILL_ROWS=12288; else PREFILL_ROWS=32768; fi
+fi
+
 # The image's own check of the options (install/serve.py), before anything starts.
 check_options() {
   SPARKSEEK_SPARKS=$1 SPARKSEEK_DRAFTS=$DRAFTS SPARKSEEK_PREFILL_ROWS=$PREFILL_ROWS \
     SPARKSEEK_CONTEXT=$CONTEXT SPARKSEEK_PORT=$PORT python3 install/serve.py --check
 }
 check_options "$SPARKS" || exit 2
-: "${WORKER:?set WORKER in .env to the ssh destinations of the other three Sparks (see .env.example)}"
-read -r -a workers <<< "$WORKER"
+: "${WORKER:?set WORKER in .env to the ssh destinations of the other two (TP=3) or three (TP=4) Sparks (see .env.example)}"
 if ((${#workers[@]} != SPARKS - 1)); then
-  # Two workers make three Sparks: say why that does not serve yet.
-  ((${#workers[@]} != 2)) || check_options 3 || true
   echo "WORKER lists ${#workers[@]} ssh destinations; --sparks $SPARKS needs $((SPARKS - 1))" >&2; exit 2
 fi
 MODEL_ROOT=${MODEL_ROOT:-$HOME/models/sparkseek}
@@ -88,11 +99,11 @@ pick_ring() {
   while read -r rank host kind iface _ left right; do
     say "rank $rank on $( ((host)) && echo "${workers[host - 1]}" || echo here): $kind, $iface, left $left, right $right"
   done <<< "$plan"
-  [[ $plan != *' chain '* ]] || {
-    echo 'fabric: the Sparks are cabled as a chain. SparkSeek has run on a closed ring only:' >&2
+  if ((SPARKS == 4)) && [[ $plan == *' chain '* ]]; then
+    echo 'fabric: the Sparks are cabled as a chain. SparkSeek on four Sparks has run on a closed ring only:' >&2
     echo 'cable the last Spark back to this one.' >&2
     return 2
-  }
+  fi
 }
 
 # Sustained full GPU load can power an uncapped Spark off, with no log.
@@ -203,12 +214,12 @@ worker_logs() { on "$1" "docker logs ${*:2} \$(docker ps -aq --filter name=$NAME
 
 serve() {
   local common rank host kind iface leader left right args i
-  common=(--checkpoint "$checkpoint" --image "$IMAGE" --drafts "$DRAFTS"
+  common=(--checkpoint "$checkpoint" --image "$IMAGE" --sparks "$SPARKS" --drafts "$DRAFTS"
           --prefill-rows "$PREFILL_ROWS" --context "$CONTEXT" --port "$PORT")
   stop
-  say "start the ranks on ${workers[*]}, then rank 0 here (drafts $DRAFTS, prefill rows $PREFILL_ROWS, context $CONTEXT)"
+  say "start $SPARKS ranks on ${workers[*]}, then rank 0 here (drafts $DRAFTS, prefill rows $PREFILL_ROWS, context $CONTEXT)"
   while read -r rank host kind iface leader left right; do
-    args=(--rank "$rank" --leader-address "$leader" --fabric-interface "$iface"
+    args=(--rank "$rank" --topology "$kind" --leader-address "$leader" --fabric-interface "$iface"
           --left-hca "$left" --right-hca "$right" "${common[@]}")
     if ((host)); then script_on "${workers[host - 1]}" install/start-node.sh "${args[@]}"
     else install/start-node.sh "${args[@]}"; fi
