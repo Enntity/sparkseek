@@ -134,7 +134,7 @@ class LaunchContract(unittest.TestCase):
                     '--ep-size', '3', '--tp-size', '1', '--master-addr', '192.0.2.17',
                     '--master-port', '29610', '--max-seq-len', '1048576', '--max-num-seqs', '16',
                     '--max-batch-size', '16', '--max-prefill-tokens', '32768',
-                    '--gpu-memory-utilization', '0.99',
+                    '--gpu-memory-utilization', '0.97',
                     '--vision-max-request-rows', '65536', '--vision-max-inflight-rows', '131072',
                     '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
                     '--request-timeout', '0', '--enable-prefix-caching',
@@ -142,8 +142,8 @@ class LaunchContract(unittest.TestCase):
                 self.assertEqual(env['ATLAS_RDMA_TOPOLOGY'], 'chain')
                 self.assertEqual(env['ATLAS_DSV41_ROWS'], '32768')
                 self.assertEqual(env['ATLAS_DSV41_ENGRAM_CACHE_ROWS'], '262144')
-                self.assertEqual(env['ATLAS_DSV41_GRAPH_MAX_GRAPHS'], '512')
-                self.assertEqual(env['ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS'], '1024')
+                self.assertEqual(env['ATLAS_DSV41_GRAPH_MAX_GRAPHS'], '128')
+                self.assertEqual(env['ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS'], '256')
                 self.assertEqual(env['ATLAS_DFLASH_TREE_COST'], '24.0,4.2,3.6,6.0')
                 self.assertEqual(env['ATLAS_DSV41_GATE_MS'], '24.0,4.2')
                 self.assertNotIn('ATLAS_MARCONI_PREFILL_ONLY', env)

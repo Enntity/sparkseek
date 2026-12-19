@@ -10,16 +10,17 @@ of [SparkGLM](https://github.com/Enntity/sparkglm) and
 a pinned engine, weights loaded as published unless an option says otherwise,
 and receipts for every claim.
 
-**Status: v0.6.0 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
-3 Sparks (TP=3, switchless RDMA chain or K3 triangle ring, 7.11M live KV tokens)
+**Status: v0.6.1 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
+3 Sparks (TP=3, switchless RDMA chain or K3 triangle ring, 3.5M–7.1M live KV
+tokens with 1.5 GiB bounded Marconi host aux and full 2 GB growth headroom)
 and 4 Sparks (TP=4, closed RDMA ring) from the same image and config.** Set
 `WORKER` in `.env` to two hosts for 3 Sparks or three hosts for 4 Sparks and run
 `./start.sh` — cluster size, topology, and per-size defaults are selected
 automatically.
 
-`./start.sh` prepares the pinned engine (`e904433a8`,
+`./start.sh` prepares the pinned engine (`5226990b0`,
 [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529)) and serves
-the full unmodified 1214 release with 1M-token context window (**7.11M** agreed
+the full unmodified 1214 release with 1M-token context window (multi-million
 live KV tokens on 3 Sparks via native FP4 compressed KV + MXFP4 indexer storage,
 reversible lossless 1-bit compact L3 expert scales, and `2,042 MiB/node`
 `DISPLAY_FRM` display carveout reclamation; `2M+` on 4 Sparks), exact-hit direct

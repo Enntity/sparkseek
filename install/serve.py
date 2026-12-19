@@ -49,8 +49,8 @@ NCCL = {
 # pools, and stop glibc's 32 MiB dynamic mmap ratchet / 64 MiB arena hoarding.
 TP3_EXTRA = {
     'ATLAS_DSV41_ENGRAM_CACHE_ROWS': '262144',
-    'ATLAS_DSV41_GRAPH_MAX_GRAPHS': '512',
-    'ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS': '1024',
+    'ATLAS_DSV41_GRAPH_MAX_GRAPHS': '128',
+    'ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS': '256',
     'ATLAS_OOM_WATCHDOG_MB': '1024',
     'NCCL_MAX_NCHANNELS': '1',
     'NCCL_MIN_NCHANNELS': '1',
@@ -208,7 +208,7 @@ def launch(environ):
             '--max-num-seqs', '16', '--max-batch-size', '16',
             '--max-prefill-tokens', str(chosen['prefill_rows'])]
     if sparks == 3:
-        argv += ['--gpu-memory-utilization', '0.99']
+        argv += ['--gpu-memory-utilization', '0.97']
     argv += ['--vision-max-request-rows', '65536',
              '--vision-max-inflight-rows', '131072',
              '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
