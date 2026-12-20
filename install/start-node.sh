@@ -130,6 +130,8 @@ while IFS= read -r -d '' link; do
   extra_mounts+=(--mount "type=bind,src=$dir,dst=$dir,readonly")
 done < <(find "$checkpoint" -maxdepth 1 -type l -print0)
 mkdir -p "$cache"
+ssm_tier_dir=${SPARKSEEK_SSM_TIER_DIR:-$HOME/.cache/sparkseek/ssm-tier}
+mkdir -p "$ssm_tier_dir"
 carveout_dir=${SPARKSEEK_CARVEOUT_DIR:-/tmp/atlas-carveout}
 mkdir -p "$carveout_dir"
 chmod 777 "$carveout_dir" 2>/dev/null || true
@@ -142,6 +144,7 @@ docker run -d --name "$name" --restart no --network host --ipc host \
   --mount "type=bind,src=$checkpoint,dst=$checkpoint,readonly" \
   ${extra_mounts[@]+"${extra_mounts[@]}"} \
   --mount "type=bind,src=$cache,dst=/atlas-cuda-cache" \
+  --mount "type=bind,src=$ssm_tier_dir,dst=/var/cache/sparkseek-ssm-tier" \
   --mount "type=bind,src=$carveout_dir,dst=/run/atlas-carveout" \
   -e NODE_RANK="$rank" -e MASTER_ADDR="$leader" -e MASTER_PORT=29610 \
   -e FABRIC_INTERFACE="$iface" -e FABRIC_LEFT_HCA="$left_hca" -e FABRIC_RIGHT_HCA="$right_hca" \
@@ -149,6 +152,7 @@ docker run -d --name "$name" --restart no --network host --ipc host \
   -e SPARKSEEK_SPARKS="$sparks" -e SPARKSEEK_TOPOLOGY="$topology" \
   -e SPARKSEEK_DRAFTS="$drafts" -e SPARKSEEK_PREFILL_ROWS="$rows" \
   -e SPARKSEEK_CONTEXT="$context" -e SPARKSEEK_PORT="$port" \
+  -e SPARKSEEK_SSM_TIER_DIR=/var/cache/sparkseek-ssm-tier \
   -e CUDA_CACHE_PATH=/atlas-cuda-cache -e CUDA_CACHE_MAXSIZE=4294967296 \
   "$image"
 echo "started $name (rank $rank/$sparks, $topology); follow with: docker logs -f $name"

@@ -80,6 +80,8 @@ MODEL = {
     'ATLAS_GLM_PC_EVICT': '1',
     'ATLAS_GLM_PC_BRANCH': '1',
     'ATLAS_GLM_PC_BRANCH_MIN': '512',
+    'ATLAS_GLM_WARM_SKIP_CACHED': '1',
+    'ATLAS_GLM_WARM_CHUNK_RUN': '1',
     'ATLAS_MAX_BODY_BYTES': '268435456',
     'ATLAS_DECODE_SHARE_MAX_CHUNK': '10240',
     'ATLAS_DECODE_TIME_SHARE': '0.05',
@@ -198,6 +200,22 @@ def launch(environ):
     env.update(fabric_rails(environ, rank, sparks, topology))
     env.update(NCCL, NCCL_SOCKET_IFNAME=interface)
     env.update(MODEL, ATLAS_DSV41_ROWS=str(chosen['prefill_rows']))
+    ssm_tier_dir = environ.get('SPARKSEEK_SSM_TIER_DIR', '')
+    if ssm_tier_dir:
+        if not Path(ssm_tier_dir).is_absolute() or any(c in ssm_tier_dir for c in '\r\n\0'):
+            raise ValueError('SPARKSEEK_SSM_TIER_DIR must be an absolute path')
+        disk_gb = number(environ, 'SPARKSEEK_SSM_TIER_DISK_GB', '--ssm-tier-disk-gb', default='16')
+        if not 1 <= disk_gb <= 1024:
+            raise ValueError('SPARKSEEK_SSM_TIER_DISK_GB must be 1 to 1024')
+        env.update({
+            'ATLAS_SSM_TIER': '1',
+            'ATLAS_SSM_TIER_UNIFIED': '1',
+            'ATLAS_SSM_TIER_SWAP_DIR': ssm_tier_dir,
+            'ATLAS_SSM_TIER_DISK_GB': str(disk_gb),
+            'ATLAS_SSM_TIER_SLOTS': '16',
+            'ATLAS_SSM_SPILL_MIN_TOKENS': '2048',
+            'ATLAS_SSM_FAULT_MIN_TOKENS': '2048',
+        })
     if sparks == 3:
         env.update(TP3_EXTRA)
     argv = ['/usr/local/bin/spark', 'display-carveout',

@@ -48,6 +48,7 @@ class LaunchContract(unittest.TestCase):
                 'ATLAS_MARCONI_PREFILL_ONLY': '1', 'ATLAS_PREFIX_SUBBLOCK': '0',
                 'ATLAS_GLM_PC_EVICT': '1',
                 'ATLAS_GLM_PC_BRANCH': '1', 'ATLAS_GLM_PC_BRANCH_MIN': '512',
+                'ATLAS_GLM_WARM_SKIP_CACHED': '1', 'ATLAS_GLM_WARM_CHUNK_RUN': '1',
                 'ATLAS_MAX_BODY_BYTES': '268435456', 'ATLAS_DECODE_SHARE_MAX_CHUNK': '10240',
                 'ATLAS_DECODE_TIME_SHARE': '0.05', 'ATLAS_PREFILL_BURST': '1',
                 'ATLAS_PREFILL_CODISPATCH': '1', 'ATLAS_PREFILL_CODISPATCH_SETTLE_MS': '3',
@@ -151,6 +152,8 @@ class LaunchContract(unittest.TestCase):
                 self.assertEqual(env['ATLAS_DSV41_GATE_MS'], '24.0,4.2')
                 self.assertEqual(env['ATLAS_MARCONI_PREFILL_ONLY'], '1')
                 self.assertEqual(env['ATLAS_PREFIX_SUBBLOCK'], '0')
+                self.assertEqual(env['ATLAS_GLM_WARM_SKIP_CACHED'], '1')
+                self.assertEqual(env['ATLAS_GLM_WARM_CHUNK_RUN'], '1')
                 self.assertEqual(env['ATLAS_OOM_WATCHDOG_MB'], '1024')
                 self.assertEqual(env['NCCL_MAX_NCHANNELS'], '1')
                 self.assertEqual(env['NCCL_BUFFSIZE'], '524288')
@@ -176,6 +179,21 @@ class LaunchContract(unittest.TestCase):
                      'FABRIC_LEFT_HCA': LEFT, 'FABRIC_RIGHT_HCA': RIGHT}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 serve.launch(environment(**bad))
+
+    def test_ssm_nvme_spill_tier_activates_when_dir_mounted(self):
+        _, env = serve.launch(environment(
+            SPARKSEEK_SPARKS='3', SPARKSEEK_TOPOLOGY='chain',
+            FABRIC_LEFT_HCA='', FABRIC_RIGHT_HCA=RIGHT,
+            SPARKSEEK_SSM_TIER_DIR='/var/cache/sparkseek-ssm-tier'))
+        self.assertEqual(env['ATLAS_SSM_TIER'], '1')
+        self.assertEqual(env['ATLAS_SSM_TIER_UNIFIED'], '1')
+        self.assertEqual(env['ATLAS_SSM_TIER_SWAP_DIR'], '/var/cache/sparkseek-ssm-tier')
+        self.assertEqual(env['ATLAS_SSM_TIER_DISK_GB'], '16')
+        self.assertEqual(env['ATLAS_SSM_TIER_SLOTS'], '16')
+        self.assertEqual(env['ATLAS_SSM_SPILL_MIN_TOKENS'], '2048')
+        self.assertEqual(env['ATLAS_SSM_FAULT_MIN_TOKENS'], '2048')
+        with self.assertRaises(ValueError):
+            serve.launch(environment(SPARKSEEK_SSM_TIER_DIR='relative/path'))
 
     def test_a_ring_rank_needs_distinct_devices_on_both_sides(self):
         for changes in ({'FABRIC_LEFT_HCA': ''}, {'FABRIC_RIGHT_HCA': ''},

@@ -59,14 +59,23 @@ RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=sh
       cat /tmp/atlas-config-check.log; \
       grep -E 'test result: ok. [1-9][0-9]* passed;' /tmp/atlas-config-check.log; \
     done
-# The V4.1 prompt encoding and tool-call parser, and Engram's token map.
+# The V4.1 prompt encoding, tool-call parser, Engram token map, and GB10 defaults.
 RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=shared \
-    set -eu; for filter in deepseek_v41 engram_dsv41; do \
+    set -eu; for filter in deepseek_v41 engram_dsv41 dsv41_defaults; do \
       LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda/lib64 \
       cargo test --locked --release -j "$BUILD_JOBS" -p spark-server --bin spark "$filter" \
         > /tmp/atlas-prompt-check.log 2>&1 || { cat /tmp/atlas-prompt-check.log; exit 1; }; \
       cat /tmp/atlas-prompt-check.log; \
       grep -E 'test result: ok. [1-9][0-9]* passed;' /tmp/atlas-prompt-check.log; \
+    done
+# Marconi cached-chunk fast-skip and aux-only NVMe spill tier checks.
+RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=shared \
+    set -eu; for filter in aux_only_pool_spills_and_faults_in_without_ssm_layers fast_skip_jumps_past_dummy_cached_chunks; do \
+      LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda/lib64 \
+      cargo test --locked --release -j "$BUILD_JOBS" -p spark-model --lib "$filter" \
+        > /tmp/atlas-model-check.log 2>&1 || { cat /tmp/atlas-model-check.log; exit 1; }; \
+      cat /tmp/atlas-model-check.log; \
+      grep -E 'test result: ok. [1-9][0-9]* passed;' /tmp/atlas-model-check.log; \
     done
 
 FROM nvidia/cuda:13.0.0-runtime-ubuntu24.04@sha256:95318efecfd68ab3d109da5277863257b06137c84f34a87f38de970d5cd035d3 AS runtime
