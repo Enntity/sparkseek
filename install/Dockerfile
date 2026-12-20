@@ -70,7 +70,7 @@ RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=sh
     done
 # Marconi cached-chunk fast-skip and aux-only NVMe spill tier checks.
 RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=shared \
-    set -eu; for filter in aux_only_pool_spills_and_faults_in_without_ssm_layers fast_skip_jumps_past_dummy_cached_chunks; do \
+    set -eu; for filter in aux_only_pool_spills_and_faults_in_without_ssm_layers aux_only_model_allows_marconi_spill_tier_but_rejects_decode_tier fast_skip_jumps_past_dummy_cached_chunks; do \
       LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda/lib64 \
       cargo test --locked --release -j "$BUILD_JOBS" -p spark-model --lib "$filter" \
         > /tmp/atlas-model-check.log 2>&1 || { cat /tmp/atlas-model-check.log; exit 1; }; \
