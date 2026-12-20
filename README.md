@@ -10,55 +10,60 @@ of [SparkGLM](https://github.com/Enntity/sparkglm) and
 a pinned engine, weights loaded as published unless an option says otherwise,
 and receipts for every claim.
 
-**Status: v0.6.4 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
-3 Sparks (TP=3, switchless RDMA chain or K3 triangle ring, ~2.8M–7.1M live KV
-tokens with 256-slot / 1.5 GiB RAM + 16 GiB O_DIRECT NVMe Marconi tail+branch
-prefix caching, cached-chunk fast-skip, 512K-row Engram cache, native sampling
-defaults with thinking-loop & reply-reserve protection, speculative thinking &
-strict-grammar decode, and full 2 GB growth headroom) and 4 Sparks (TP=4, closed
-RDMA ring) from the same image and config.** Set
-`WORKER` in `.env` to two hosts for 3 Sparks or three hosts for 4 Sparks and run
-`./start.sh` — cluster size, topology, and per-size defaults are selected
-automatically.
+**Status: v0.6.5 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
+3 Sparks (TP=3, switchless RDMA chain or K3 triangle ring, `#2` on
+SparkModelBench TP=3 at `83.9 / 100` SparkIndex under `sparkgov v0.1.3`,
+stream-synced LRU piecewise CUDA graphs at `512`/`1024`, GPU-argmax `<think>`
+fast path under the 5-repeat think-loop watchdog, 256-slot / 1.5 GiB RAM +
+16 GiB O_DIRECT NVMe Marconi prefill-only prefix caching with cached-chunk
+fast-skip, 262K-row Engram cache, native sampling presets with 90% reply
+reserve, and `start.sh` support for `sparkgov.service` or
+`gpu-clock-cap.service`) and 4 Sparks (TP=4, closed RDMA ring) from the same
+image and config.** Set `WORKER` in `.env` to two hosts for 3 Sparks or three
+hosts for 4 Sparks and run `./start.sh` — cluster size, topology, and per-size
+defaults are selected automatically.
 
-`./start.sh` prepares the pinned engine (`d15dd1d5d`,
+`./start.sh` prepares the pinned engine (`57d1103db`,
 [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529)) and serves
 the full unmodified 1214 release with 1M-token context window (multi-million
 live KV tokens on 3 Sparks via native FP4 compressed KV + MXFP4 indexer storage,
 reversible lossless 1-bit compact L3 expert scales, and `2,042 MiB/node`
-`DISPLAY_FRM` display carveout reclamation; `2M+` on 4 Sparks), exact-hit direct
-Marconi prefix caching (`0.009–0.014 s` replay at 8K–32K, `0.156 s` at 262K),
+`DISPLAY_FRM` display carveout reclamation; `2M+` on 4 Sparks), Marconi
+prefill-only tail+branch prefix caching with cached-chunk fast-skip and 16 GiB
+O_DIRECT NVMe spill (`0.10–0.11 s` replay at 8K–32K, `0.20 s` at 262K),
 32K-aligned CQSP-64 encoder prefill, SM121 MXFP4 fused prefill indexer, 3-stage
 async compact-scale prefill MoE, bit-exact TP=3 Token-Owner Engram prefill,
 SM121 L1/L3 decode and wide MoE kernels, zero-forward 3-rank RDMA chain
 ReduceScatter + AllToAll, shipped 3L DSpark Markov tree drafting (`--drafts 7`)
-with 0-ULP BF16-certified `HeadPick`, piecewise single- and multi-sequence CUDA
-graphs up to 16 concurrent sequences, native multi-image ViT vision on rank 0,
-DSML tool calling (`65K` output cap), and adaptive copy speculation.
+with 0-ULP BF16-certified `HeadPick`, LRU-managed piecewise single- and
+multi-sequence CUDA graphs up to 16 concurrent sequences, native multi-image
+ViT vision on rank 0, DSML tool calling (`65K` output cap), and adaptive copy
+speculation.
 
 ![SparkSeek v0.6.0 — 4x Ring vs 3x Chain on SparkModelBench](docs/sparkseek-v060-tp3-launch.png)
 
 Measured on the full 7-lane non-portable
 [SparkModelBench](https://github.com/Enntity/sparkmodelbench) suite at
-`--effort low` (lossless native weights, 1M context, `2,200 MHz` GPU clock cap,
-zero sampling clamp, zero harness errors):
+`--effort low` (lossless native weights, 1M context, zero sampling clamp, zero
+harness errors; 4× with static `2,200 MHz` cap, 3× `v0.6.5` under
+[sparkgov](https://github.com/Enntity/sparkgov) `v0.1.3` dynamic boost):
 
-| Metric | 4× DGX Spark Ring ([receipt](results/2026-12-17-sparkmodelbench-v050-tp4/RESULT.md)) | 3× DGX Spark Chain `v0.6.0` ([receipt](results/2026-12-19-sparkmodelbench-v060-tp3/RESULT.md)) | 3× / 4× |
+| Metric | 4× DGX Spark Ring ([receipt](results/2026-12-17-sparkmodelbench-v050-tp4/RESULT.md)) | 3× DGX Spark Chain `v0.6.5` ([receipt](results/2026-12-20-sparkmodelbench-v065-tp3/RESULT.md)) | 3× / 4× |
 |---|---:|---:|---:|
-| **SparkIndex** (native, 0 lossy flags) | **91.4 / 100** | **83.5 / 100** (`+1.7` vs `v0.5.0`) | **91.4%** |
-| **Agreed Live KV Capacity** | **2.0M+ tok** | **7,109,856 tok** (`10.4×` `v0.5.0`) | **6.78× 1M** |
-| **Decode · Code / Prose / Structured** (15/15 gates) | **117.81 / 75.47 / 161.12 tok/s** | **92.25 / 60.10 / 125.25 tok/s** | **77.7%–79.6%** |
-| **Cold Prefill · 8K / 32K / 64K / 131K / 262K** | **10.5K / 13.9K / 14.4K / 14.4K / 14.2K** | **8.8K / 11.4K / 11.6K / 11.6K / 11.4K** | **80.3%–84.2%** |
-| **Warm Marconi Replay · 8K–262K** (100% cached) | **0.08–0.29 s** (98K–893K tok/s) | **0.009–0.156 s** (`204.9×` @ 32K) | exact direct resume |
-| **Concurrency · C1 / C2 / C4 / C8** (agg tok/s) | **82.4 / 132.6 / 185.1 / 260.7** | **61.2 / 97.9 / 142.9 / 193.9** | **74.4%–77.2%** |
-| **Staggered C4** (4× 15.5K wall) | **17.15 s** (0.58 s gap) | **21.28 s** (0.74–1.32 s gap) | **80.6%** |
+| **SparkIndex** (native, 0 lossy flags) | **91.4 / 100** | **83.9 / 100** (`#2` TP=3, `+0.4` vs `v0.6.0`) | **91.8%** |
+| **Decode · Code / Prose / Structured** (15/15 gates) | **117.81 / 75.47 / 161.12 tok/s** | **92.95 / 60.97 / 126.08 tok/s** | **78.3%–80.8%** |
+| **Cold Prefill · 8K / 32K / 64K / 131K / 262K** | **10.5K / 13.9K / 14.4K / 14.4K / 14.2K** | **8.7K / 11.8K / 12.0K / 12.0K / 11.7K** | **82.5%–84.6%** |
+| **Warm Marconi Replay · 8K–262K** (100% cached) | **0.08–0.29 s** (98K–893K tok/s) | **0.10–0.20 s** (`79.7K–1.28M tok/s`) | full `6.0/6.0` pts |
+| **Concurrency · C1 / C2 / C4 / C8** (agg tok/s) | **82.4 / 132.6 / 185.1 / 260.7** | **67.3 / 100.7 / 144.6 / 205.2** | **75.9%–81.6%** |
+| **Staggered C4** (4× 15.5K wall) | **17.15 s** (0.58 s gap) | **21.54 s** (`0.70–0.72 s` gap) | **79.6%** |
 | **RigMark Quality** | **10 / 12** | **10 / 12** (all 4 coding suites) | **100%** |
-| **2-Hop Needles** (16K–131K) | **24 / 24** (66.17 s) | **24 / 24** (105.86 s) | **100%** |
-| **Prompt NLL** (short / 32K / overall) | **1.29915 / 0.55530 / 0.87374** (0 NaN) | **1.29446 / 0.55468 / 0.87138** (0 NaN) | exact parity |
+| **2-Hop Needles** (16K–131K) | **24 / 24** (66.17 s) | **24 / 24** (`79.27 s`) | **100%** |
+| **Prompt NLL** (short / 32K / overall) | **1.29915 / 0.55530 / 0.87374** (0 NaN) | **1.29535 / 0.55606 / 0.87255** (0 NaN) | exact parity |
 
 Published SparkModelBench runs:
 `deepseek-v41-flash-1214-sparkseek-atlas-fbcf7d9d0-tp4` (4×) and
-`deepseek-v41-flash-1214-sparkseek-v060-tp3` (3×). Prior receipts:
+`deepseek-v41-flash-1214-sparkseek-v065-tp3` (3×). Prior receipts:
+[2026-12-19 (`0.6.0` 3×)](results/2026-12-19-sparkmodelbench-v060-tp3/RESULT.md),
 [2026-12-18 (`0.5.0` 3×)](results/2026-12-18-sparkmodelbench-v050-tp3/RESULT.md),
 [2026-12-15 (`0.4.0`)](results/2026-12-15-sparkmodelbench-v040/RESULT.md),
 [2026-12-15 (`0.3.0`)](results/2026-12-15-four-sparks-1214/RESULT.md),
@@ -93,11 +98,13 @@ cp .env.example .env      # set WORKER to 2 Sparks (TP=3) or 3 Sparks (TP=4)
   existing copy at the same path on every Spark (`CHECKPOINT_DIR` in `.env`).
 - Nothing else using the GPUs' memory (especially on 3 Sparks, where weights
   take ~99 GiB per rank). GB10 memory is shared with the host.
-- The GPU clock capped on every Spark: run `./start.sh clock-cap` once (it
-  asks for `sudo` on each). Uncapped, a long cold prefill can power a Spark
-  off with nothing in any log; SparkGLM measured this on the same hardware
-  ([its results](https://github.com/Enntity/sparkglm/tree/main/results/2026-10-13-clock-cap)),
-  and a Spark it capped is capped here too.
+- The GPU clock governed or capped on every Spark: install
+  [sparkgov](https://github.com/Enntity/sparkgov) (`sparkgov.service`, dynamic
+  boost with `2,205 MHz` safe clamp floor) or run `./start.sh clock-cap` once
+  (`gpu-clock-cap.service`, static `2,200 MHz` cap; asks for `sudo` on each).
+  Uncapped and ungoverned, a long cold prefill can power a Spark off with
+  nothing in any log; SparkGLM measured this on the same hardware
+  ([its results](https://github.com/Enntity/sparkglm/tree/main/results/2026-10-13-clock-cap)).
 
 ## What `./start.sh` does
 
@@ -106,9 +113,9 @@ the other two (TP=3) or three (TP=4) Sparks in any order; the cables decide the
 ranks and whether 3 Sparks run as a chain or a K3 ring. Each step is skipped
 when already done, so running it again restarts the engine.
 
-1. **Checks.** The options, the fabric topology, and `gpu-clock-cap.service` on
-   every Spark (`CLOCK_CAP=0` skips that one), before anything is pulled,
-   downloaded or started.
+1. **Checks.** The options, the fabric topology, and `sparkgov.service` or
+   `gpu-clock-cap.service` on every Spark (`CLOCK_CAP=0` skips that one),
+   before anything is pulled, downloaded or started.
 2. **Image.** Pulls `ghcr.io/enntity/atlas-sparkseek:<tag>`, whose tag is the
    git tree of [`install/`](install/). If that image is not published, or
    `BUILD=1` is set, it builds it from source
