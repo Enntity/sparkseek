@@ -123,10 +123,13 @@ check_clock_cap() {
   [[ ${CLOCK_CAP:-1} == 0 ]] && return
   local host
   for host in here "${workers[@]}"; do
-    if [[ $host == here ]]; then systemctl is-active --quiet gpu-clock-cap.service && continue
-    else on "$host" systemctl is-active --quiet gpu-clock-cap.service && continue; fi
-    echo "GPU clocks are not capped on $host: long prefills can power the Spark off." >&2
-    echo "Run ./start.sh clock-cap once (sudo on every Spark), or set CLOCK_CAP=0 to skip this check." >&2
+    if [[ $host == here ]]; then
+      (systemctl is-active --quiet sparkgov.service || systemctl is-active --quiet gpu-clock-cap.service) && continue
+    else
+      on "$host" 'systemctl is-active --quiet sparkgov.service || systemctl is-active --quiet gpu-clock-cap.service' && continue
+    fi
+    echo "GPU clocks are not capped or governed on $host: long prefills can power the Spark off." >&2
+    echo "Install sparkgov (https://github.com/Enntity/sparkgov), run ./start.sh clock-cap once (sudo on every Spark), or set CLOCK_CAP=0 to skip this check." >&2
     exit 2
   done
 }

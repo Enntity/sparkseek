@@ -48,9 +48,9 @@ NCCL = {
 # trim dead multi-channel Socket NCCL buffers, bound CUDA graph / Engram
 # pools, and stop glibc's 32 MiB dynamic mmap ratchet / 64 MiB arena hoarding.
 TP3_EXTRA = {
-    'ATLAS_DSV41_ENGRAM_CACHE_ROWS': '524288',
-    'ATLAS_DSV41_GRAPH_MAX_GRAPHS': '128',
-    'ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS': '256',
+    'ATLAS_DSV41_ENGRAM_CACHE_ROWS': '262144',
+    'ATLAS_DSV41_GRAPH_MAX_GRAPHS': '512',
+    'ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS': '1024',
     'ATLAS_OOM_WATCHDOG_MB': '1024',
     'NCCL_MAX_NCHANNELS': '1',
     'NCCL_MIN_NCHANNELS': '1',
@@ -83,7 +83,7 @@ MODEL = {
     'ATLAS_GLM_WARM_SKIP_CACHED': '1',
     'ATLAS_GLM_WARM_CHUNK_RUN': '1',
     'ATLAS_MAX_BODY_BYTES': '268435456',
-    'ATLAS_DECODE_SHARE_MAX_CHUNK': '10240',
+    'ATLAS_DECODE_SHARE_MAX_CHUNK': '6144',
     'ATLAS_DECODE_TIME_SHARE': '0.05',
     'ATLAS_PREFILL_BURST': '1',
     'ATLAS_PREFILL_CODISPATCH': '1',
@@ -236,7 +236,7 @@ def launch(environ):
              '--ssm-cache-slots', '256']
     if chosen['drafts']:
         d = chosen['drafts']
-        ladder = f'1:{d},2:{d},4:{min(d, 6)},8:{min(d, 5)},16:{min(d, 2)}'
+        ladder = f'1:{d},2:{d},4:{min(d, 5)},8:{min(d, 5)},16:{min(d, 2)}'
         env.update(DRAFT, ATLAS_MTP_K_LADDER=ladder)
         if sparks == 3:
             env.update(TP3_DRAFT)
