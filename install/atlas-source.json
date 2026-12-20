@@ -3,8 +3,8 @@
   "note": "Serves DeepSeek-V4.1-Flash-1214 lossless as published on three Sparks (switchless RDMA chain or K3 triangle ring, 32K CED prefill, 6.5M+ live KV tokens via 1-bit compact L3 scales, 2 GiB display-carveout, and native FP4 KV + MXFP4 indexer, Token-Owner Engram prefill, 3-stage zero-stall K=768 L2-banded MoE, zero-forward 3-rank RS + A2A, 16/24/24 uneven heads, 0-ULP BF16-certified uneven-vocab HeadPick) and four Sparks (closed RDMA ring, 32K CED prefill, multi-million live KV tokens, HOST_NUMA pairwise RS, CQSP-64 encoder prefill, SM121 MXFP4 fused prefill indexer, GPU-planned 96x192 W1W3 + L2-banded 128x256 W2 MoE). Both sizes include exact Marconi prefix caching with exact-hit direct resume, SM121 L1/L3 decode and wide MoE kernels, Markov speculative tree drafting, piecewise single- and multi-sequence CUDA graphs up to 16 concurrent sequences, native multi-image ViT vision, and DSML tool calling. install/build.sh refuses any other tree, as SparkGLM's and SparkQwen's do.",
   "repository": "https://github.com/Enntity/atlas.git",
   "branch": "upstream/deepseek-v41-flash-1214",
-  "commit": "b85a11adf6a254e37bbd410c69f4b6b938ad78e9",
-  "tree": "10b42d62c4a2928744b9d942f41d9870d6ddc2db",
+  "commit": "57d1103db66a6c0772061afaf5d1b343b6b78c74",
+  "tree": "4794c3d5e4a14c28ea71fa2a5ffe65c1be9f9244",
   "layers": {
     "atlas_inf_main_base": "2d67d6f829d963a5cfe90fe5be197fabc1358ba4"
   },
