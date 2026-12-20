@@ -21,7 +21,7 @@ RDMA ring) from the same image and config.** Set
 `./start.sh` — cluster size, topology, and per-size defaults are selected
 automatically.
 
-`./start.sh` prepares the pinned engine (`bde8e15ce`,
+`./start.sh` prepares the pinned engine (`88f57d5d4`,
 [Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529)) and serves
 the full unmodified 1214 release with 1M-token context window (multi-million
 live KV tokens on 3 Sparks via native FP4 compressed KV + MXFP4 indexer storage,
