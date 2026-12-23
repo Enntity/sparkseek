@@ -8,12 +8,17 @@ RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
     git ca-certificates build-essential python3 && rm -rf /var/lib/apt/lists/*
 RUN apt-get update -qq && apt-get install -y -qq --allow-change-held-packages \
     curl pkg-config cmake libclang-dev libibverbs-dev librdmacm-dev \
-    libnccl2=2.31.2-1+cuda13.3 libnccl-dev=2.31.2-1+cuda13.3 && rm -rf /var/lib/apt/lists/*
+    cuda-compiler-13-5=13.5.1-1 cuda-cudart-dev-13-5=13.5.76-1 \
+    cuda-driver-dev-13-5=13.5.76-1 libcublas-dev-13-5=13.11.0.59-1 \
+    libcurand-dev-13-5=10.4.5.76-1 cuda-nvrtc-dev-13-5=13.5.79-1 \
+    libnccl2=2.32.7-1+cuda13.5 libnccl-dev=2.32.7-1+cuda13.5 && \
+    ln -sfn /usr/local/cuda-13.5 /usr/local/cuda && \
+    rm -rf /var/lib/apt/lists/*
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
     sh -s -- -y --profile minimal --default-toolchain 1.93.1
-ENV PATH="/root/.cargo/bin:${PATH}"
-ENV RUSTUP_TOOLCHAIN=1.93.1 CUDA_HOME=/usr/local/cuda CUTLASS_HOME=/opt/cutlass
-ENV LIBRARY_PATH=/usr/local/cuda/lib64/stubs
+ENV PATH="/usr/local/cuda-13.5/bin:/root/.cargo/bin:${PATH}"
+ENV RUSTUP_TOOLCHAIN=1.93.1 CUDA_HOME=/usr/local/cuda-13.5 CUTLASS_HOME=/opt/cutlass
+ENV LIBRARY_PATH=/usr/local/cuda-13.5/lib64/stubs
 ENV NVCC_THREADS=2
 RUN git clone https://github.com/NVIDIA/cutlass.git /opt/cutlass && \
     git -C /opt/cutlass checkout cf064d2e6bad2886238ac565b3b49007764f4939
@@ -49,20 +54,20 @@ FROM builder AS checks
 COPY engine/ /build/
 # CUDA stubs permit these CPU-only tests without a GPU.
 RUN mkdir -p /opt/cuda-stubs && \
-    ln -s /usr/local/cuda/lib64/stubs/libcuda.so /opt/cuda-stubs/libcuda.so.1
+    ln -s /usr/local/cuda-13.5/lib64/stubs/libcuda.so /opt/cuda-stubs/libcuda.so.1
 # The published 1214 config and what it shares between layers; Engram's hash ids.
 RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=shared \
     set -eu; for filter in deepseek_v41 engram_dsv41; do \
-      LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda/lib64 \
+      LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda-13.5/lib64 \
       cargo test --locked --release -j "$BUILD_JOBS" -p atlas-core --lib "$filter" \
         > /tmp/atlas-config-check.log 2>&1 || { cat /tmp/atlas-config-check.log; exit 1; }; \
       cat /tmp/atlas-config-check.log; \
       grep -E 'test result: ok. [1-9][0-9]* passed;' /tmp/atlas-config-check.log; \
     done
-# The V4.1 prompt encoding, tool-call parser, Engram token map, GPU-argmax think fast path, and GB10 defaults.
+# The V4.1 prompt encoding, tool-call parser, Engram token map, D-Cut planner, GPU-argmax think fast path, and GB10 defaults.
 RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=shared \
-    set -eu; for filter in deepseek_v41 engram_dsv41 dsv41_defaults selection_think_tests; do \
-      LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda/lib64 \
+    set -eu; for filter in deepseek_v41 engram_dsv41 dsv41_defaults mtp_dcut selection_think_tests; do \
+      LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda-13.5/lib64 \
       cargo test --locked --release -j "$BUILD_JOBS" -p spark-server --bin spark "$filter" \
         > /tmp/atlas-prompt-check.log 2>&1 || { cat /tmp/atlas-prompt-check.log; exit 1; }; \
       cat /tmp/atlas-prompt-check.log; \
@@ -71,7 +76,7 @@ RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=sh
 # Piecewise CUDA graph LRU eviction, Marconi cached-chunk fast-skip, and aux-only NVMe spill tier checks.
 RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=shared \
     set -eu; for filter in verify_pieces aux_only_pool_spills_and_faults_in_without_ssm_layers aux_only_model_allows_marconi_spill_tier_but_rejects_decode_tier fast_skip_jumps_past_dummy_cached_chunks; do \
-      LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda/lib64 \
+      LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda-13.5/lib64 \
       cargo test --locked --release -j "$BUILD_JOBS" -p spark-model --lib "$filter" \
         > /tmp/atlas-model-check.log 2>&1 || { cat /tmp/atlas-model-check.log; exit 1; }; \
       cat /tmp/atlas-model-check.log; \
@@ -80,8 +85,13 @@ RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=sh
 
 FROM nvidia/cuda:13.0.0-runtime-ubuntu24.04@sha256:95318efecfd68ab3d109da5277863257b06137c84f34a87f38de970d5cd035d3 AS runtime
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends --allow-change-held-packages \
-    python3 ca-certificates libnccl2=2.31.2-1+cuda13.3 libibverbs1 librdmacm1 \
-    ibverbs-providers libnl-3-200 libnl-route-3-200 && rm -rf /var/lib/apt/lists/*
+    python3 ca-certificates \
+    cuda-cudart-13-5=13.5.76-1 libcublas-13-5=13.11.0.59-1 cuda-nvrtc-13-5=13.5.79-1 \
+    libnccl2=2.32.7-1+cuda13.5 libibverbs1 librdmacm1 \
+    ibverbs-providers libnl-3-200 libnl-route-3-200 && \
+    ln -sfn /usr/local/cuda-13.5 /usr/local/cuda && \
+    ldconfig /usr/local/cuda-13.5/lib64 && \
+    rm -rf /var/lib/apt/lists/*
 COPY --from=builder /build/dist/spark /usr/local/bin/spark
 COPY --from=builder /build/jinja-templates/ /jinja-templates/
 COPY --from=builder /opt/cutlass/LICENSE.txt /opt/atlas/notices/CUTLASS-LICENSE.txt
@@ -89,7 +99,7 @@ COPY --from=builder /build/dist/notices-rust/ /opt/atlas/notices/rust/
 COPY install/serve.py install/release.json /opt/atlas/
 COPY install/atlas-source.json /opt/atlas/source-manifest.json
 COPY engine/LICENSE /LICENSE
-ENV LD_LIBRARY_PATH=/usr/local/nvidia/lib:/usr/local/nvidia/lib64:/usr/local/cuda/lib64
+ENV LD_LIBRARY_PATH=/usr/local/nvidia/lib:/usr/local/nvidia/lib64:/usr/local/cuda-13.5/lib64
 ENV RUST_LOG=info
 EXPOSE 8894
 # The image's identity is the git tree of install/ (its tag); label it last.

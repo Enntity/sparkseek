@@ -1,10 +1,10 @@
 {
   "schema": "sparkseek.atlas-engine-source/v2",
-  "note": "Serves DeepSeek-V4.1-Flash-1214 lossless as published on three Sparks (switchless RDMA chain or K3 triangle ring, 32K CED prefill, 6.5M+ live KV tokens via 1-bit compact L3 scales, 2 GiB display-carveout, and native FP4 KV + MXFP4 indexer, Token-Owner Engram prefill, 3-stage zero-stall K=768 L2-banded MoE, zero-forward 3-rank RS + A2A, 16/24/24 uneven heads, 0-ULP BF16-certified uneven-vocab HeadPick) and four Sparks (closed RDMA ring, 32K CED prefill, multi-million live KV tokens, HOST_NUMA pairwise RS, CQSP-64 encoder prefill, SM121 MXFP4 fused prefill indexer, GPU-planned 96x192 W1W3 + L2-banded 128x256 W2 MoE). Both sizes include exact Marconi prefix caching with exact-hit direct resume, SM121 L1/L3 decode and wide MoE kernels, Markov speculative tree drafting, piecewise single- and multi-sequence CUDA graphs up to 16 concurrent sequences, native multi-image ViT vision, and DSML tool calling. install/build.sh refuses any other tree, as SparkGLM's and SparkQwen's do.",
+  "note": "Serves DeepSeek-V4.1-Flash-1214 lossless as published on three Sparks (TP=3 switchless RDMA chain or K3 triangle ring) and four Sparks (TP=4 closed RDMA ring) built on CUDA 13.5 SM121. Includes pure built-in defaults (DRAFTS=15, zero env overrides), 4-band PM_BAND_M=8320 1-pass w2_direct_nt5 + sh_w2_data pm_cp16 L2-banded MoE prefill, dense L1 nc256 L2 prefetch and balanced PDL scheduling, MXFP6 draft head, C=2..4 per-sequence gate + C=5..8 D-Cut (ratio 0.25, min_seqs 5) adaptive speculative drafting, 16K C4 decode-share, 0-ULP BF16-certified uneven-vocab HeadPick, Token-Owner Engram prefill, reversible 1-bit compact L3 expert scales, 2 GiB display-carveout reclamation, native FP4 KV + MXFP4 indexer storage, exact Marconi prefix caching with direct resume, piecewise CUDA graphs up to 16 concurrent sequences, native multi-image ViT vision, and DSML tool calling. install/build.sh refuses any other tree, as SparkGLM's and SparkQwen's do.",
   "repository": "https://github.com/Enntity/atlas.git",
   "branch": "upstream/deepseek-v41-flash-1214",
-  "commit": "57d1103db66a6c0772061afaf5d1b343b6b78c74",
-  "tree": "4794c3d5e4a14c28ea71fa2a5ffe65c1be9f9244",
+  "commit": "d6f367672bf3877aeddd3c3ca8f224a806488913",
+  "tree": "4d85be4a8ba9d05e5640b53db99770b2841669b9",
   "layers": {
     "atlas_inf_main_base": "2d67d6f829d963a5cfe90fe5be197fabc1358ba4"
   },

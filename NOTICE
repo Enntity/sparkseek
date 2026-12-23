@@ -18,6 +18,24 @@ tools/memory_plan.py and the Atlas Engram hash follow DeepSeek's reference
 implementation of DeepSeek-V4.1-Flash (inference/model.py, inference/engram.py;
 MIT, Copyright (c) 2026 DeepSeek), written independently against it.
 
-The model weights are not distributed here. DeepSeek-V4.1-Flash-1017 is
-MIT-licensed by DeepSeek; the community quantizations named in
-install/checkpoints.json carry their authors' terms.
+Attribution for external research, open-source engines, and benchmark suites
+that informed SparkSeek v0.7.0 and its independent clean-room implementations
+in Enntity/atlas (AGPL-3.0-only):
+- D-Cut speculative batch pruning (arXiv:2607.14647): informed Atlas's
+  adaptive multi-sequence D-Cut ratio/budget scheduler (`mtp_dcut.rs`).
+- knapcio/ds41-fast: informed MXFP6 draft LM head compression, 0-ULP
+  certified MXFP4 LM head screening research, TP=3 uneven-head rebalancing
+  analysis, L2-banded MoE prefill tiling ideas, and CUDA 13.5 SM121 tuning.
+- christopherowen/spark-ds41f: informed CUDA 13.5 SM121 runtime/toolchain
+  upgrades and wide-M prefill routing evaluation.
+- NVIDIA/hyperflare-inference, ALDRISE Engine DSV41, and Bonelli Systems Pico:
+  public DGX Spark GB10 DeepSeek-V4.1-Flash engineering references and
+  SparkModelBench comparator baselines.
+- Alex Ellis / OpenFaaS Ltd: RigMark and RigMark Quality benchmark suites
+  (https://github.com/alexellis/rigmark, https://github.com/alexellis/rigmark-quality).
+- Enntity/sparkgov: dynamic DGX Spark GPU frequency/thermal governor used
+  during SparkSeek benchmarks and production serving.
+
+The model weights are not distributed here. DeepSeek-V4.1-Flash-1017 and
+DeepSeek-V4.1-Flash-1214 are MIT-licensed by DeepSeek; the community
+quantizations named in install/checkpoints.json carry their authors' terms.

@@ -19,7 +19,7 @@ MAX_CONTEXT = 1048576  # the model's window
 MAX_DRAFTS = 15        # the most drafts the engine verifies in a step
 DEFAULT_ROWS = {3: '32768', 4: '32768'}
 ALLOWED_ROWS = {3: (8192, 12288, 16384, 32768), 4: (8192, 12288, 16384, 32768)}
-DEFAULTS = {'SPARKSEEK_SPARKS': '4', 'SPARKSEEK_DRAFTS': '7', 'SPARKSEEK_PREFILL_ROWS': '32768',
+DEFAULTS = {'SPARKSEEK_SPARKS': '4', 'SPARKSEEK_DRAFTS': '15', 'SPARKSEEK_PREFILL_ROWS': '32768',
             'SPARKSEEK_CONTEXT': '1048576', 'SPARKSEEK_PORT': '8894', 'SPARKSEEK_TOPOLOGY': 'ring'}
 DEVICE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*')
 
@@ -63,8 +63,19 @@ TP3_EXTRA = {
 }
 # Calibrated TP=3 speculative verify cost model (inter_part=768 vs 576 on TP=4).
 TP3_DRAFT = {
-    'ATLAS_DFLASH_TREE_COST': '24.0,4.2,3.6,6.0',
-    'ATLAS_DSV41_GATE_MS': '24.0,4.2',
+    'ATLAS_DFLASH_TREE_COST': '24.0,1.8,2.2,3.8',
+    'ATLAS_DSV41_GATE_MS': '24.0,1.8',
+    'ATLAS_DSV41_DEAD_ROWS_BASE_MS': '16.0',
+    'ATLAS_DSV41_DEAD_ROWS_MOE_MS': '0.68',
+    'ATLAS_MTP_DCUT_COST': '26.0,0.40,1.0',
+}
+# Calibrated TP=4 speculative verify cost model.
+TP4_DRAFT = {
+    'ATLAS_DFLASH_TREE_COST': '18.5,1.35,1.7,2.8',
+    'ATLAS_DSV41_GATE_MS': '18.5,1.35',
+    'ATLAS_DSV41_DEAD_ROWS_BASE_MS': '12.5',
+    'ATLAS_DSV41_DEAD_ROWS_MOE_MS': '0.52',
+    'ATLAS_MTP_DCUT_COST': '19.0,0.29,1.5',
 }
 # On every rank: a decode step's kernels launched with programmatic dependent
 # launch, the ranks' commands over the RDMA fabric, Engram row faults read by
@@ -76,6 +87,8 @@ MODEL = {
     'ATLAS_PLE_FAULT_POOL': '1',
     'ATLAS_EP_PROTOCOL': 'v2',
     'ATLAS_MARCONI_PREFILL_ONLY': '1',
+    'ATLAS_MARCONI_EXACT': '1',
+    'ATLAS_EXACT_DIRECT': '1',
     'ATLAS_PREFIX_SUBBLOCK': '0',
     'ATLAS_GLM_PC_EVICT': '1',
     'ATLAS_GLM_PC_BRANCH': '1',
@@ -83,17 +96,19 @@ MODEL = {
     'ATLAS_GLM_WARM_SKIP_CACHED': '1',
     'ATLAS_GLM_WARM_CHUNK_RUN': '1',
     'ATLAS_MAX_BODY_BYTES': '268435456',
-    'ATLAS_DECODE_SHARE_MAX_CHUNK': '6144',
+    'ATLAS_DECODE_SHARE_MAX_CHUNK': '16384',
+    'ATLAS_DECODE_SHARE_GRACE_TOKENS': '16384',
     'ATLAS_DECODE_TIME_SHARE': '0.05',
     'ATLAS_PREFILL_BURST': '1',
+    'ATLAS_PREFILL_BURST_MAX_TOKENS': '4096',
     'ATLAS_PREFILL_CODISPATCH': '1',
     'ATLAS_PREFILL_CODISPATCH_SETTLE_MS': '3',
     'ATLAS_PREFILL_CODISPATCH_WINDOW_MS': '20',
     'ATLAS_PREFILL_QUEUE_FIRST_CHUNK': '1',
 }
 # The release's draft head, a part of it on every rank, proposing --num-drafts
-# tokens (plus Markov tree speculation and adaptive copy drafts) across up to
-# 16 concurrent sequences. Left out when drafts are off (--drafts 0).
+# tokens (plus Markov tree speculation, MXFP6 draft head, and adaptive copy
+# drafts) across up to 16 concurrent sequences. Left out when drafts are off.
 DRAFT = {
     'ATLAS_DSV41_DRAFT': '1',
     'ATLAS_DFLASH_TREE': '16',
@@ -102,9 +117,27 @@ DRAFT = {
     'ATLAS_MTP_GATE_FORCE': '1',
     'ATLAS_MTP_SPEC_THINK': '1',
     'ATLAS_STRICT_SPEC': '1',
-    'ATLAS_MTP_DCUT_RATIO': '0.75',
+    'ATLAS_MTP_DCUT_RATIO': '0.25',
+    'ATLAS_MTP_DCUT_MIN_SEQS': '5',
+    'ATLAS_MTP_DCUT_ADAPTIVE': '0',
+    'ATLAS_MTP_DCUT_TAU': '0.10',
+    'ATLAS_MTP_DCUT_BUCKET': '4',
+    'ATLAS_DSV41_DEAD_ROWS_TAU': '0',
+    'ATLAS_DSV41_DEAD_ROWS_MODE': 'opt',
+    'ATLAS_DSV41_DEAD_ROWS_ALPHA': '0.35',
+    'ATLAS_DSV41_DEAD_ROWS_FAIR_FLOOR': '0.0',
+    'ATLAS_DSV41_MARKOV_LOCAL': '0',
+    'ATLAS_DSV41_MARKOV_RESCORE': '0',
+    'ATLAS_DSV41_ONLINE_CALIB': '1',
+    'ATLAS_DSV41_DRAFT_HEAD': 'fp6',
+    'ATLAS_DSV41_HEAD_FP4': '0',
+    'ATLAS_DSV41_MARGIN_GAIN': '2.0',
+    'ATLAS_DSV41_TREE_ESCAPE_P': '0.85',
     'ATLAS_DSV41_COPY_MATCH': '6',
     'ATLAS_DSV41_COPY_REPLY_MATCH': '8',
+    'ATLAS_DSV41_CHAIN_PASSES': '1',
+    'ATLAS_DSV41_CHAIN_MIN_SURV': '0.70',
+    'ATLAS_DSV41_WIDE_EM_MIN_M': '1',
 }
 
 
@@ -236,10 +269,9 @@ def launch(environ):
              '--ssm-cache-slots', '256']
     if chosen['drafts']:
         d = chosen['drafts']
-        ladder = f'1:{d},2:{d},4:{min(d, 5)},8:{min(d, 5)},16:{min(d, 2)}'
+        ladder = f'1:{d},2:{min(d, 5)},4:{min(d, 3)},8:{min(d, 5)},16:{min(d, 3)}'
         env.update(DRAFT, ATLAS_MTP_K_LADDER=ladder)
-        if sparks == 3:
-            env.update(TP3_DRAFT)
+        env.update(TP3_DRAFT if sparks == 3 else TP4_DRAFT)
         argv += ['--speculative', '--num-drafts', str(d)]
     return argv, env
 

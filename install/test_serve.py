@@ -40,25 +40,39 @@ class LaunchContract(unittest.TestCase):
                 '--vision-max-request-rows', '65536', '--vision-max-inflight-rows', '131072',
                 '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
                 '--request-timeout', '0', '--enable-prefix-caching', '--ssm-cache-slots', '256',
-                '--speculative', '--num-drafts', '7'])
+                '--speculative', '--num-drafts', '15'])
             engine = {key: value for key, value in env.items() if key.startswith(('ATLAS_', 'NCCL_'))}
             self.assertEqual(engine, {
                 'ATLAS_DSV41_ROWS': '32768', 'ATLAS_DSV41_PDL': '1', 'ATLAS_GLM_CMD_RDMA': '1',
                 'ATLAS_PLE_FAULT_POOL': '1', 'ATLAS_EP_PROTOCOL': 'v2',
-                'ATLAS_MARCONI_PREFILL_ONLY': '1', 'ATLAS_PREFIX_SUBBLOCK': '0',
+                'ATLAS_MARCONI_PREFILL_ONLY': '1', 'ATLAS_MARCONI_EXACT': '1',
+                'ATLAS_EXACT_DIRECT': '1', 'ATLAS_PREFIX_SUBBLOCK': '0',
                 'ATLAS_GLM_PC_EVICT': '1',
                 'ATLAS_GLM_PC_BRANCH': '1', 'ATLAS_GLM_PC_BRANCH_MIN': '512',
                 'ATLAS_GLM_WARM_SKIP_CACHED': '1', 'ATLAS_GLM_WARM_CHUNK_RUN': '1',
-                'ATLAS_MAX_BODY_BYTES': '268435456', 'ATLAS_DECODE_SHARE_MAX_CHUNK': '6144',
+                'ATLAS_MAX_BODY_BYTES': '268435456', 'ATLAS_DECODE_SHARE_MAX_CHUNK': '16384',
+                'ATLAS_DECODE_SHARE_GRACE_TOKENS': '16384',
                 'ATLAS_DECODE_TIME_SHARE': '0.05', 'ATLAS_PREFILL_BURST': '1',
+                'ATLAS_PREFILL_BURST_MAX_TOKENS': '4096',
                 'ATLAS_PREFILL_CODISPATCH': '1', 'ATLAS_PREFILL_CODISPATCH_SETTLE_MS': '3',
                 'ATLAS_PREFILL_CODISPATCH_WINDOW_MS': '20', 'ATLAS_PREFILL_QUEUE_FIRST_CHUNK': '1',
                 'ATLAS_DSV41_DRAFT': '1', 'ATLAS_DFLASH_TREE': '16', 'ATLAS_MTP_MAX_SEQS': '16',
                 'ATLAS_MTP_DFLASH_CTX_SCOPED': '1', 'ATLAS_MTP_GATE_FORCE': '1',
                 'ATLAS_MTP_SPEC_THINK': '1', 'ATLAS_STRICT_SPEC': '1',
-                'ATLAS_MTP_DCUT_RATIO': '0.75', 'ATLAS_DSV41_COPY_MATCH': '6',
-                'ATLAS_DSV41_COPY_REPLY_MATCH': '8',
-                'ATLAS_MTP_K_LADDER': '1:7,2:7,4:5,8:5,16:2',
+                'ATLAS_MTP_DCUT_RATIO': '0.25', 'ATLAS_MTP_DCUT_MIN_SEQS': '5',
+                'ATLAS_MTP_DCUT_ADAPTIVE': '0', 'ATLAS_MTP_DCUT_TAU': '0.10',
+                'ATLAS_MTP_DCUT_BUCKET': '4', 'ATLAS_MTP_DCUT_COST': '19.0,0.29,1.5',
+                'ATLAS_DSV41_DEAD_ROWS_TAU': '0', 'ATLAS_DSV41_DEAD_ROWS_MODE': 'opt',
+                'ATLAS_DSV41_DEAD_ROWS_ALPHA': '0.35', 'ATLAS_DSV41_DEAD_ROWS_FAIR_FLOOR': '0.0',
+                'ATLAS_DSV41_DEAD_ROWS_BASE_MS': '12.5', 'ATLAS_DSV41_DEAD_ROWS_MOE_MS': '0.52',
+                'ATLAS_DSV41_MARKOV_LOCAL': '0', 'ATLAS_DSV41_MARKOV_RESCORE': '0',
+                'ATLAS_DSV41_ONLINE_CALIB': '1', 'ATLAS_DSV41_DRAFT_HEAD': 'fp6',
+                'ATLAS_DSV41_HEAD_FP4': '0', 'ATLAS_DSV41_MARGIN_GAIN': '2.0',
+                'ATLAS_DSV41_TREE_ESCAPE_P': '0.85', 'ATLAS_DSV41_COPY_MATCH': '6',
+                'ATLAS_DSV41_COPY_REPLY_MATCH': '8', 'ATLAS_DSV41_CHAIN_PASSES': '1',
+                'ATLAS_DSV41_CHAIN_MIN_SURV': '0.70', 'ATLAS_DSV41_WIDE_EM_MIN_M': '1',
+                'ATLAS_DFLASH_TREE_COST': '18.5,1.35,1.7,2.8', 'ATLAS_DSV41_GATE_MS': '18.5,1.35',
+                'ATLAS_MTP_K_LADDER': '1:15,2:5,4:3,8:5,16:3',
                 'ATLAS_RDMA_ALLREDUCE': '1', 'ATLAS_RDMA_ONESHOT': '1',
                 'ATLAS_RDMA_ONESHOT_MAX': '8388544', 'ATLAS_RDMA_ONESHOT_SM_STAGE': '1',
                 'ATLAS_RDMA_ONESHOT_STRIPE_MIN': '16384', 'ATLAS_RDMA_PAIR_CHAIN': '1',
@@ -83,8 +97,9 @@ class LaunchContract(unittest.TestCase):
         for key in ('ATLAS_DSV41_DRAFT', 'ATLAS_DFLASH_TREE', 'ATLAS_NO_MTP_K_LADDER',
                     'ATLAS_MTP_MAX_SEQS', 'ATLAS_MTP_DFLASH_CTX_SCOPED', 'ATLAS_MTP_GATE_FORCE',
                     'ATLAS_MTP_SPEC_THINK', 'ATLAS_STRICT_SPEC',
-                    'ATLAS_MTP_DCUT_RATIO', 'ATLAS_DSV41_COPY_MATCH',
-                    'ATLAS_DSV41_COPY_REPLY_MATCH', 'ATLAS_MTP_K_LADDER'):
+                    'ATLAS_MTP_DCUT_RATIO', 'ATLAS_MTP_DCUT_MIN_SEQS', 'ATLAS_DSV41_COPY_MATCH',
+                    'ATLAS_DSV41_COPY_REPLY_MATCH', 'ATLAS_MTP_K_LADDER', 'ATLAS_DSV41_DRAFT_HEAD',
+                    'ATLAS_DFLASH_TREE_COST', 'ATLAS_DSV41_GATE_MS'):
             self.assertNotIn(key, env)
         self.assertEqual(argv[-9:], ['--tool-call-parser', 'deepseek_v41', '--tool-max-tokens',
                                      '65536', '--request-timeout', '0', '--enable-prefix-caching',
@@ -96,7 +111,7 @@ class LaunchContract(unittest.TestCase):
             SPARKSEEK_CONTEXT='65536', SPARKSEEK_PORT='9000'))
         value = lambda flag: argv[argv.index(flag) + 1]
         self.assertEqual(value('--num-drafts'), '3')
-        self.assertEqual(env['ATLAS_MTP_K_LADDER'], '1:3,2:3,4:3,8:3,16:2')
+        self.assertEqual(env['ATLAS_MTP_K_LADDER'], '1:3,2:3,4:3,8:3,16:3')
         self.assertEqual(value('--max-prefill-tokens'), '16384')
         self.assertEqual(env['ATLAS_DSV41_ROWS'], '16384')
         self.assertEqual(value('--max-seq-len'), '65536')
@@ -142,14 +157,19 @@ class LaunchContract(unittest.TestCase):
                     '--vision-max-request-rows', '65536', '--vision-max-inflight-rows', '131072',
                     '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
                     '--request-timeout', '0', '--enable-prefix-caching', '--ssm-cache-slots', '256',
-                    '--speculative', '--num-drafts', '7'])
+                    '--speculative', '--num-drafts', '15'])
                 self.assertEqual(env['ATLAS_RDMA_TOPOLOGY'], 'chain')
                 self.assertEqual(env['ATLAS_DSV41_ROWS'], '32768')
                 self.assertEqual(env['ATLAS_DSV41_ENGRAM_CACHE_ROWS'], '262144')
                 self.assertEqual(env['ATLAS_DSV41_GRAPH_MAX_GRAPHS'], '512')
                 self.assertEqual(env['ATLAS_DSV41_MULTI_GRAPH_MAX_GRAPHS'], '1024')
-                self.assertEqual(env['ATLAS_DFLASH_TREE_COST'], '24.0,4.2,3.6,6.0')
-                self.assertEqual(env['ATLAS_DSV41_GATE_MS'], '24.0,4.2')
+                self.assertEqual(env['ATLAS_DFLASH_TREE_COST'], '24.0,1.8,2.2,3.8')
+                self.assertEqual(env['ATLAS_DSV41_GATE_MS'], '24.0,1.8')
+                self.assertEqual(env['ATLAS_MTP_DCUT_RATIO'], '0.25')
+                self.assertEqual(env['ATLAS_MTP_DCUT_MIN_SEQS'], '5')
+                self.assertEqual(env['ATLAS_MTP_DCUT_COST'], '26.0,0.40,1.0')
+                self.assertEqual(env['ATLAS_DECODE_SHARE_MAX_CHUNK'], '16384')
+                self.assertEqual(env['ATLAS_DSV41_DRAFT_HEAD'], 'fp6')
                 self.assertEqual(env['ATLAS_MARCONI_PREFILL_ONLY'], '1')
                 self.assertEqual(env['ATLAS_PREFIX_SUBBLOCK'], '0')
                 self.assertEqual(env['ATLAS_GLM_WARM_SKIP_CACHED'], '1')
@@ -206,16 +226,16 @@ class LaunchContract(unittest.TestCase):
 
 class Options(unittest.TestCase):
     def test_defaults(self):
-        self.assertEqual(serve.options({}), {'sparks': 4, 'topology': 'ring', 'drafts': 7,
+        self.assertEqual(serve.options({}), {'sparks': 4, 'topology': 'ring', 'drafts': 15,
                                              'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
         self.assertEqual(serve.options({'SPARKSEEK_SPARKS': '3'}),
-                         {'sparks': 3, 'topology': 'ring', 'drafts': 7,
+                         {'sparks': 3, 'topology': 'ring', 'drafts': 15,
                           'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
         self.assertEqual(serve.options({'SPARKSEEK_SPARKS': '3', 'SPARKSEEK_TOPOLOGY': 'chain'}),
-                         {'sparks': 3, 'topology': 'chain', 'drafts': 7,
+                         {'sparks': 3, 'topology': 'chain', 'drafts': 15,
                           'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
         # An empty value is the default, as an unset one.
-        self.assertEqual(serve.options({'SPARKSEEK_DRAFTS': ''})['drafts'], 7)
+        self.assertEqual(serve.options({'SPARKSEEK_DRAFTS': ''})['drafts'], 15)
 
     def test_three_and_four_sparks_only(self):
         for sparks in ('0', '1', '2', '5', '8'):

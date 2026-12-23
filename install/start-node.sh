@@ -27,7 +27,7 @@ usage: start-node.sh --rank 0-3 --leader-address IP --fabric-interface IFACE
   --image            the image tag, install/build.sh --tag
   --sparks           cluster size: 3 or 4 (default 4)
   --topology         RDMA fabric topology: ring or chain (default ring; chain is 3 Sparks only)
-  --drafts           tokens the release's draft head proposes a step (default 7);
+  --drafts           tokens the release's draft head proposes a step (default 15);
                      0 turns it off; the same on every rank
   --prefill-rows     rows a prefill pass runs together (default 32768)
   --context          the longest sequence, in tokens (default 1048576)
@@ -37,7 +37,7 @@ EOF
   exit 2
 }
 rank="" leader="" iface="" left_hca="" right_hca="" checkpoint="" image=""
-sparks=4 topology=ring drafts=7 rows="" context=1048576 port=8894
+sparks=4 topology=ring drafts=15 rows="" context=1048576 port=8894
 cache="$HOME/.cache/atlas-cuda" name=""
 while [[ $# -gt 0 ]]; do
   [[ $# -ge 2 ]] || usage
