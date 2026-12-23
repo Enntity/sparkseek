@@ -1,0 +1,535 @@
+{
+  "decode": {
+    "code": {
+      "completion_gate": {
+        "passed": 5,
+        "total": 5
+      },
+      "decode_tokens_per_second": {
+        "maximum": 147.727,
+        "median": 122.786,
+        "minimum": 120.948,
+        "p90": 147.727
+      },
+      "pooled_decode_tokens_per_second": 131.451,
+      "runs": [
+        {
+          "cached_prompt_tokens": 0,
+          "completion_tokens": 4840,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 39.96088,
+          "decode_tokens_per_second": 121.093,
+          "finish_reason": "stop",
+          "measured_sse_events": 4838,
+          "output": "```go\n// ratelimit.go\npackage ratelimit\n\nimport (\n\t\"errors\"\n\t\"math\"\n\t\"sync\"\n\t\"time\"\n)\n\n// Clock provides the current time.\ntype Clock interface {\n\tNow() time.Time\n}\n\n// Limiter is a concurrency-safe token-bucket rate limiter.\ntype Limiter struct {\n\tmu     sync.Mutex\n\trate   float64\n\tburst  float64\n\ttokens float64\n\tlast   time.Time\n\tclock  Clock\n}\n\n// NewLimiter creates a limiter allowing rate tokens per second with burst capacity.\nfunc NewLimiter(rate float64, burst int, clock Clock) (*Limiter, error) {\n\tif math.IsNaN(rate) || math.IsInf(rate, 0) || rate <= 0 {\n\t\treturn nil, errors.New(\"ratelimit: rate must be positive and finite\")\n\t}\n\tif burst <= 0 {\n\t\treturn nil, errors.New(\"ratelimit: burst must be positive\")\n\t}\n\tif clock == nil {\n\t\treturn nil, errors.New(\"ratelimit: clock is nil\")\n\t}\n\treturn &Limiter{\n\t\trate:   rate,\n\t\tburst:  float64(burst),\n\t\ttokens: float64(burst),\n\t\tlast:   clock.Now(),\n\t\tclock:  clock,\n\t}, nil\n}\n\n// AllowN reports whether n tokens are available and consumes them if so.\nfunc (l *Limiter) AllowN(n int) bool {\n\tif n <= 0 {\n\t\treturn false\n\t}\n\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\n\tif float64(n) > l.burst {\n\t\treturn false\n\t}\n\n\tnow := l.clock.Now()\n\tif now.After(l.last) {\n\t\tl.tokens += now.Sub(l.last).Seconds() * l.rate\n\t\tif l.tokens > l.burst {\n\t\t\tl.tokens = l.burst\n\t\t}\n\t\tl.last = now\n\t}\n\n\tif l.tokens < float64(n) {\n\t\treturn false\n\t}\n\tl.tokens -= float64(n)\n\treturn true\n}\n```\n\n```go\n// ratelimit_test.go\npackage ratelimit\n\nimport (\n\t\"math\"\n\t\"sync\"\n\t\"testing\"\n\t\"time\"\n)\n\ntype fakeClock struct {\n\tmu  sync.Mutex\n\tnow time.Time\n}\n\nfunc (c *fakeClock) Now() time.Time {\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\treturn c.now\n}\n\nfunc (c *fakeClock) Advance(d time.Duration) {\n\tc.mu.Lock()\n\tc.now = c.now.Add(d)\n\tc.mu.Unlock()\n}\n\nfunc TestNewLimiterValidation(t *testing.T) {\n\tclk := &fakeClock{now: time.Unix(0, 0)}\n\ttests := []struct {\n\t\tname    string\n\t\trate    float64\n\t\tburst   int\n\t\tclock   Clock\n\t\twantErr bool\n\t}{\n\t\t{\"valid\", 1, 1, clk, false},\n\t\t{\"zero rate\", 0, 1, clk, true},\n\t\t{\"negative rate\", -1, 1, clk, true},\n\t\t{\"nan rate\", math.NaN(), 1, clk, true},\n\t\t{\"inf rate\", math.Inf(1), 1, clk, true},\n\t\t{\"zero burst\", 1, 0, clk, true},\n\t\t{\"negative burst\", 1, -1, clk, true},\n\t\t{\"nil clock\", 1, 1, nil, true},\n\t}\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\t_, err := NewLimiter(tt.rate, tt.burst, tt.clock)\n\t\t\tif (err != nil) != tt.wantErr {\n\t\t\t\tt.Fatalf(\"NewLimiter() error = %v, wantErr %v\", err, tt.wantErr)\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestAllowN(t *testing.T) {\n\ttype op struct {\n\t\tadvance time.Duration\n\t\tn       int\n\t\twant    bool\n\t}\n\ttests := []struct {\n\t\tname  string\n\t\trate  float64\n\t\tburst int\n\t\tops   []op\n\t}{\n\t\t{\n\t\t\tname:  \"initial burst\",\n\t\t\trate:  1,\n\t\t\tburst: 3,\n\t\t\tops: []op{\n\t\t\t\t{0, 3, true},\n\t\t\t\t{0, 1, false},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tname:  \"refill\",\n\t\t\trate:  2,\n\t\t\tburst: 2,\n\t\t\tops: []op{\n\t\t\t\t{0, 2, true},\n\t\t\t\t{500 * time.Millisecond, 1, true},\n\t\t\t\t{0, 1, false},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tname:  \"cap at burst\",\n\t\t\trate:  10,\n\t\t\tburst: 2,\n\t\t\tops: []op{\n\t\t\t\t{0, 2, true},\n\t\t\t\t{time.Second, 2, true},\n\t\t\t\t{0, 1, false},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tname:  \"n greater than burst\",\n\t\t\trate:  1,\n\t\t\tburst: 2,\n\t\t\tops: []op{\n\t\t\t\t{0, 3, false},\n\t\t\t\t{0, 2, true},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tname:  \"nonpositive n\",\n\t\t\trate:  1,\n\t\t\tburst: 2,\n\t\t\tops: []op{\n\t\t\t\t{0, 0, false},\n\t\t\t\t{0, -1, false},\n\t\t\t\t{0, 2, true},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tname:  \"clock backwards no refill\",\n\t\t\trate:  1,\n\t\t\tburst: 2,\n\t\t\tops: []op{\n\t\t\t\t{0, 2, true},\n\t\t\t\t{-time.Second, 1, false},\n\t\t\t\t{time.Second, 1, false},\n\t\t\t\t{time.Second, 1, true},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tname:  \"fractional refill\",\n\t\t\trate:  1,\n\t\t\tburst: 1,\n\t\t\tops: []op{\n\t\t\t\t{0, 1, true},\n\t\t\t\t{500 * time.Millisecond, 1, false},\n\t\t\t\t{500 * time.Millisecond, 1, true},\n\t\t\t},\n\t\t},\n\t}\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\tclk := &fakeClock{now: time.Unix(0, 0)}\n\t\t\tl, err := NewLimiter(tt.rate, tt.burst, clk)\n\t\t\tif err != nil {\n\t\t\t\tt.Fatal(err)\n\t\t\t}\n\t\t\tfor i, op := range tt.ops {\n\t\t\t\tif op.advance != 0 {\n\t\t\t\t\tclk.Advance(op.advance)\n\t\t\t\t}\n\t\t\t\tif got := l.AllowN(op.n); got != op.want {\n\t\t\t\t\tt.Fatalf(\"op %d: AllowN(%d) = %v, want %v\", i, op.n, got, op.want)\n\t\t\t\t}\n\t\t\t}\n\t\t})\n\t}\n}\n```",
+          "output_characters": 4175,
+          "output_sha256": "bf0c4e30bee6bf39b0fffc848b52784f1a04974c37759b167cd0f337c89cfb60",
+          "prompt_tokens": 148,
+          "reasoning_characters": 11706,
+          "reasoning_sha256": "e3b5a8d20feb257fa52f9142db3332c8be3ad402215335e38ac3825872540760",
+          "response_tail_seconds": 0.029897,
+          "run": 1,
+          "stream_done_marker": true,
+          "stream_sha256": "4b089e835bea62a856f268493867ea4dcfa47b1eec88dbaee84e00319e7acb41",
+          "time_to_first_visible_seconds": 30.103304,
+          "time_to_last_output_seconds": 40.214975,
+          "ttft_seconds": 0.254095,
+          "wall_seconds": 40.244871
+        },
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 5942,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 40.216162,
+          "decode_tokens_per_second": 147.727,
+          "finish_reason": "stop",
+          "measured_sse_events": 5940,
+          "output": "```go\n// limiter.go\npackage ratelimit\n\nimport (\n\t\"errors\"\n\t\"math\"\n\t\"sync\"\n\t\"time\"\n)\n\ntype Clock interface {\n\tNow() time.Time\n}\n\ntype Limiter struct {\n\tmu     sync.Mutex\n\trate   float64\n\tburst  float64\n\ttokens float64\n\tlast   time.Time\n\tclock  Clock\n}\n\nfunc New(rate float64, burst int, clock Clock) (*Limiter, error) {\n\tif math.IsNaN(rate) || math.IsInf(rate, 0) || rate <= 0 {\n\t\treturn nil, errors.New(\"rate must be positive and finite\")\n\t}\n\tif burst <= 0 {\n\t\treturn nil, errors.New(\"burst must be positive\")\n\t}\n\tif clock == nil {\n\t\treturn nil, errors.New(\"clock must not be nil\")\n\t}\n\tnow := clock.Now()\n\treturn &Limiter{\n\t\trate:   rate,\n\t\tburst:  float64(burst),\n\t\ttokens: float64(burst),\n\t\tlast:   now,\n\t\tclock:  clock,\n\t}, nil\n}\n\nfunc (l *Limiter) AllowN(n int) bool {\n\tif n <= 0 {\n\t\treturn false\n\t}\n\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\n\tnow := l.clock.Now()\n\tif elapsed := now.Sub(l.last); elapsed > 0 {\n\t\tl.tokens = math.Min(l.burst, l.tokens+elapsed.Seconds()*l.rate)\n\t\tl.last = now\n\t}\n\tneed := float64(n)\n\tif need > l.burst || l.tokens < need {\n\t\treturn false\n\t}\n\tl.tokens -= need\n\treturn true\n}\n```\n\n```go\n// limiter_test.go\npackage ratelimit\n\nimport (\n\t\"math\"\n\t\"sync\"\n\t\"testing\"\n\t\"time\"\n)\n\ntype fakeClock struct {\n\tmu  sync.Mutex\n\tnow time.Time\n}\n\nfunc (c *fakeClock) Now() time.Time {\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\treturn c.now\n}\n\nfunc (c *fakeClock) Advance(d time.Duration) {\n\tc.mu.Lock()\n\tc.now = c.now.Add(d)\n\tc.mu.Unlock()\n}\n\nfunc TestNewValidation(t *testing.T) {\n\tbase := time.Unix(0, 0)\n\tvalidClock := &fakeClock{now: base}\n\ttests := []struct {\n\t\tname    string\n\t\trate    float64\n\t\tburst   int\n\t\tclock   Clock\n\t\twantErr bool\n\t}{\n\t\t{\"valid\", 1, 1, validClock, false},\n\t\t{\"zero rate\", 0, 1, validClock, true},\n\t\t{\"negative rate\", -1, 1, validClock, true},\n\t\t{\"nan rate\", math.NaN(), 1, validClock, true},\n\t\t{\"inf rate\", math.Inf(1), 1, validClock, true},\n\t\t{\"zero burst\", 1, 0, validClock, true},\n\t\t{\"negative burst\", 1, -1, validClock, true},\n\t\t{\"nil clock\", 1, 1, nil, true},\n\t}\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\t_, err := New(tt.rate, tt.burst, tt.clock)\n\t\t\tif (err != nil) != tt.wantErr {\n\t\t\t\tt.Fatalf(\"New() error = %v, wantErr %v\", err, tt.wantErr)\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestAllowN(t *testing.T) {\n\ttype op struct {\n\t\tadvance time.Duration\n\t\tn       int\n\t\twant    bool\n\t}\n\ttests := []struct {\n\t\tname  string\n\t\trate  float64\n\t\tburst int\n\t\tops   []op\n\t}{\n\t\t{\n\t\t\tname: \"initial burst then empty\", rate: 1, burst: 3,\n\t\t\tops: []op{{0, 3, true}, {0, 1, false}},\n\t\t},\n\t\t{\n\t\t\tname: \"refill\", rate: 2, burst: 2,\n\t\t\tops: []op{{0, 2, true}, {500 * time.Millisecond, 1, true}, {0, 1, false}, {500 * time.Millisecond, 1, true}},\n\t\t},\n\t\t{\n\t\t\tname: \"cap at burst\", rate: 10, burst: 2,\n\t\t\tops: []op{{0, 2, true}, {10 * time.Second, 2, true}, {0, 1, false}},\n\t\t},\n\t\t{\n\t\t\tname: \"fractional refill\", rate: 1, burst: 1,\n\t\t\tops: []op{{0, 1, true}, {500 * time.Millisecond, 1, false}, {500 * time.Millisecond, 1, true}},\n\t\t},\n\t\t{\n\t\t\tname: \"n exceeds burst\", rate: 1, burst: 2,\n\t\t\tops: []op{{0, 3, false}, {0, 2, true}},\n\t\t},\n\t\t{\n\t\t\tname: \"non-positive n\", rate: 1, burst: 1,\n\t\t\tops: []op{{0, 0, false}, {0, -1, false}, {0, 1, true}},\n\t\t},\n\t}\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\tclk := &fakeClock{now: time.Unix(0, 0)}\n\t\t\tl, err := New(tt.rate, tt.burst, clk)\n\t\t\tif err != nil {\n\t\t\t\tt.Fatalf(\"New() error = %v\", err)\n\t\t\t}\n\t\t\tfor i, o := range tt.ops {\n\t\t\t\tif o.advance != 0 {\n\t\t\t\t\tclk.Advance(o.advance)\n\t\t\t\t}\n\t\t\t\tif got := l.AllowN(o.n); got != o.want {\n\t\t\t\t\tt.Fatalf(\"op %d: AllowN(%d) = %v, want %v\", i, o.n, got, o.want)\n\t\t\t\t}\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestConcurrentAllowN(t *testing.T) {\n\tclk := &fakeClock{now: time.Unix(0, 0)}\n\tl, err := New(1, 100, clk)\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tvar wg sync.WaitGroup\n\tvar mu sync.Mutex\n\tallowed := 0\n\tfor i := 0; i < 200; i++ {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n\t\t\tif l.AllowN(1) {\n\t\t\t\tmu.Lock()\n\t\t\t\tallowed++\n\t\t\t\tmu.Unlock()\n\t\t\t}\n\t\t}()\n\t}\n\twg.Wait()\n\tif allowed != 100 {\n\t\tt.Fatalf(\"allowed = %d, want 100\", allowed)\n\t}\n}\n```",
+          "output_characters": 4056,
+          "output_sha256": "f5e1884d2a500b058697c6be5390f2f5519ca070b391a688071d32b66124c12d",
+          "prompt_tokens": 148,
+          "reasoning_characters": 14739,
+          "reasoning_sha256": "b34cebc6c209365ece3d66b8bbd18aead9058127507b543d521360df7c798871",
+          "response_tail_seconds": 0.033931,
+          "run": 2,
+          "stream_done_marker": true,
+          "stream_sha256": "902070219cee2e48cf910d0704c47662f90b0e42b26ce338137920bf906c399a",
+          "time_to_first_visible_seconds": 37.679119,
+          "time_to_last_output_seconds": 40.41357,
+          "ttft_seconds": 0.197407,
+          "wall_seconds": 40.4475
+        },
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 6220,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 43.493167,
+          "decode_tokens_per_second": 142.988,
+          "finish_reason": "stop",
+          "measured_sse_events": 6217,
+          "output": "```go\n// limiter.go\npackage ratelimit\n\nimport (\n\t\"errors\"\n\t\"math\"\n\t\"sync\"\n\t\"time\"\n)\n\ntype Clock interface {\n\tNow() time.Time\n}\n\ntype Limiter struct {\n\tmu     sync.Mutex\n\trate   float64\n\tburst  float64\n\ttokens float64\n\tlast   time.Time\n\tclock  Clock\n}\n\nfunc New(rate float64, burst int, clock Clock) (*Limiter, error) {\n\tif math.IsNaN(rate) || math.IsInf(rate, 0) || rate <= 0 {\n\t\treturn nil, errors.New(\"rate must be finite and positive\")\n\t}\n\tif burst <= 0 {\n\t\treturn nil, errors.New(\"burst must be positive\")\n\t}\n\tif clock == nil {\n\t\treturn nil, errors.New(\"clock must not be nil\")\n\t}\n\tnow := clock.Now()\n\treturn &Limiter{\n\t\trate:   rate,\n\t\tburst:  float64(burst),\n\t\ttokens: float64(burst),\n\t\tlast:   now,\n\t\tclock:  clock,\n\t}, nil\n}\n\nfunc (l *Limiter) AllowN(n int) bool {\n\tif n <= 0 {\n\t\treturn true\n\t}\n\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\n\tnow := l.clock.Now()\n\tif now.After(l.last) {\n\t\tl.tokens += now.Sub(l.last).Seconds() * l.rate\n\t\tif l.tokens > l.burst {\n\t\t\tl.tokens = l.burst\n\t\t}\n\t\tl.last = now\n\t}\n\tif float64(n) > l.tokens {\n\t\treturn false\n\t}\n\tl.tokens -= float64(n)\n\treturn true\n}\n```\n\n```go\n// limiter_test.go\npackage ratelimit\n\nimport (\n\t\"math\"\n\t\"sync\"\n\t\"sync/atomic\"\n\t\"testing\"\n\t\"time\"\n)\n\ntype fakeClock struct {\n\tmu  sync.Mutex\n\tnow time.Time\n}\n\nfunc (c *fakeClock) Now() time.Time {\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\treturn c.now\n}\n\nfunc (c *fakeClock) Advance(d time.Duration) {\n\tc.mu.Lock()\n\tc.now = c.now.Add(d)\n\tc.mu.Unlock()\n}\n\nfunc TestNewValidation(t *testing.T) {\n\tbase := time.Unix(0, 0)\n\tvalidClock := &fakeClock{now: base}\n\ttests := []struct {\n\t\tname    string\n\t\trate    float64\n\t\tburst   int\n\t\tclock   Clock\n\t\twantErr bool\n\t}{\n\t\t{\"valid\", 1, 1, validClock, false},\n\t\t{\"zero rate\", 0, 1, validClock, true},\n\t\t{\"negative rate\", -1, 1, validClock, true},\n\t\t{\"nan rate\", math.NaN(), 1, validClock, true},\n\t\t{\"inf rate\", math.Inf(1), 1, validClock, true},\n\t\t{\"zero burst\", 1, 0, validClock, true},\n\t\t{\"negative burst\", 1, -1, validClock, true},\n\t\t{\"nil clock\", 1, 1, nil, true},\n\t}\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\t_, err := New(tt.rate, tt.burst, tt.clock)\n\t\t\tif (err != nil) != tt.wantErr {\n\t\t\t\tt.Fatalf(\"New() error = %v, wantErr %v\", err, tt.wantErr)\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestAllowN(t *testing.T) {\n\ttype step struct {\n\t\tadvance time.Duration\n\t\tn       int\n\t\twant    bool\n\t}\n\ttests := []struct {\n\t\tname  string\n\t\trate  float64\n\t\tburst int\n\t\tsteps []step\n\t}{\n\t\t{\n\t\t\tname:  \"burst then deny\",\n\t\t\trate:  1,\n\t\t\tburst: 2,\n\t\t\tsteps: []step{{0, 1, true}, {0, 1, true}, {0, 1, false}},\n\t\t},\n\t\t{\n\t\t\tname:  \"refill fractional\",\n\t\t\trate:  2,\n\t\t\tburst: 2,\n\t\t\tsteps: []step{{0, 2, true}, {500 * time.Millisecond, 1, true}, {0, 1, false}},\n\t\t},\n\t\t{\n\t\t\tname:  \"cap at burst\",\n\t\t\trate:  10,\n\t\t\tburst: 2,\n\t\t\tsteps: []step{{0, 2, true}, {time.Second, 2, true}},\n\t\t},\n\t\t{\n\t\t\tname:  \"n exceeds burst\",\n\t\t\trate:  1,\n\t\t\tburst: 2,\n\t\t\tsteps: []step{{0, 3, false}},\n\t\t},\n\t\t{\n\t\t\tname:  \"nonpositive n\",\n\t\t\trate:  1,\n\t\t\tburst: 1,\n\t\t\tsteps: []step{{0, 0, true}, {0, -1, true}},\n\t\t},\n\t\t{\n\t\t\tname:  \"clock backwards\",\n\t\t\trate:  1,\n\t\t\tburst: 1,\n\t\t\tsteps: []step{{0, 1, true}, {-time.Second, 1, false}, {2 * time.Second, 1, true}},\n\t\t},\n\t}\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\tclock := &fakeClock{now: time.Unix(0, 0)}\n\t\t\tl, err := New(tt.rate, tt.burst, clock)\n\t\t\tif err != nil {\n\t\t\t\tt.Fatal(err)\n\t\t\t}\n\t\t\tfor i, s := range tt.steps {\n\t\t\t\tclock.Advance(s.advance)\n\t\t\t\tif got := l.AllowN(s.n); got != s.want {\n\t\t\t\t\tt.Fatalf(\"step %d: AllowN(%d) = %v, want %v\", i, s.n, got, s.want)\n\t\t\t\t}\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestConcurrentAllowN(t *testing.T) {\n\tclock := &fakeClock{now: time.Unix(0, 0)}\n\tl, err := New(1, 10, clock)\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tvar allowed int32\n\tvar wg sync.WaitGroup\n\tfor i := 0; i < 100; i++ {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n\t\t\tif l.AllowN(1) {\n\t\t\t\tatomic.AddInt32(&allowed, 1)\n\t\t\t}\n\t\t}()\n\t}\n\twg.Wait()\n\tif allowed != 10 {\n\t\tt.Fatalf(\"allowed = %d, want 10\", allowed)\n\t}\n}\n```",
+          "output_characters": 3978,
+          "output_sha256": "909a2cb892ad6d7bb78bda9256c37900e30a2eb0cbee492ef8b3f5a416eaf83e",
+          "prompt_tokens": 147,
+          "reasoning_characters": 15934,
+          "reasoning_sha256": "ecd1a7fc4f12f18b25b9ea52fef84dda6e5e79c2b0aa9161b85755587f52858e",
+          "response_tail_seconds": 0.033254,
+          "run": 3,
+          "stream_done_marker": true,
+          "stream_sha256": "b03fbd7ff7a01839d84491e51d91dc3a20c398259cacf2f8ad4178f79627f38b",
+          "time_to_first_visible_seconds": 41.387905,
+          "time_to_last_output_seconds": 43.69093,
+          "ttft_seconds": 0.197763,
+          "wall_seconds": 43.724184
+        },
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 4758,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 39.330818,
+          "decode_tokens_per_second": 120.948,
+          "finish_reason": "stop",
+          "measured_sse_events": 4756,
+          "output": "```go\n// tokenbucket.go\npackage tokenbucket\n\nimport (\n\t\"errors\"\n\t\"math\"\n\t\"sync\"\n\t\"time\"\n)\n\ntype Clock interface {\n\tNow() time.Time\n}\n\ntype realClock struct{}\n\nfunc (realClock) Now() time.Time { return time.Now() }\n\ntype TokenBucket struct {\n\tmu     sync.Mutex\n\trate   float64\n\tburst  float64\n\ttokens float64\n\tlast   time.Time\n\tclock  Clock\n}\n\nfunc New(rate float64, burst int, clock Clock) (*TokenBucket, error) {\n\tif rate <= 0 || math.IsNaN(rate) || math.IsInf(rate, 0) {\n\t\treturn nil, errors.New(\"tokenbucket: rate must be positive and finite\")\n\t}\n\tif burst <= 0 {\n\t\treturn nil, errors.New(\"tokenbucket: burst must be positive\")\n\t}\n\tif clock == nil {\n\t\tclock = realClock{}\n\t}\n\treturn &TokenBucket{\n\t\trate:   rate,\n\t\tburst:  float64(burst),\n\t\ttokens: float64(burst),\n\t\tlast:   clock.Now(),\n\t\tclock:  clock,\n\t}, nil\n}\n\nfunc (b *TokenBucket) AllowN(n int) bool {\n\tif n <= 0 {\n\t\treturn false\n\t}\n\n\tb.mu.Lock()\n\tdefer b.mu.Unlock()\n\n\tnow := b.clock.Now()\n\tif elapsed := now.Sub(b.last).Seconds(); elapsed > 0 {\n\t\tb.tokens += elapsed * b.rate\n\t\tif b.tokens > b.burst {\n\t\t\tb.tokens = b.burst\n\t\t}\n\t\tb.last = now\n\t}\n\n\tneed := float64(n)\n\tif b.tokens < need {\n\t\treturn false\n\t}\n\tb.tokens -= need\n\treturn true\n}\n```\n\n```go\n// tokenbucket_test.go\npackage tokenbucket\n\nimport (\n\t\"math\"\n\t\"sync\"\n\t\"testing\"\n\t\"time\"\n)\n\ntype fakeClock struct {\n\tmu  sync.Mutex\n\tnow time.Time\n}\n\nfunc (f *fakeClock) Now() time.Time {\n\tf.mu.Lock()\n\tdefer f.mu.Unlock()\n\treturn f.now\n}\n\nfunc (f *fakeClock) Advance(d time.Duration) {\n\tf.mu.Lock()\n\tf.now = f.now.Add(d)\n\tf.mu.Unlock()\n}\n\ntype step struct {\n\tadvance time.Duration\n\tn       int\n\twant    bool\n}\n\nfunc TestNewValidation(t *testing.T) {\n\ttests := []struct {\n\t\tname    string\n\t\trate    float64\n\t\tburst   int\n\t\twantErr bool\n\t}{\n\t\t{\"valid\", 1, 1, false},\n\t\t{\"zero rate\", 0, 1, true},\n\t\t{\"negative rate\", -1, 1, true},\n\t\t{\"nan rate\", math.NaN(), 1, true},\n\t\t{\"inf rate\", math.Inf(1), 1, true},\n\t\t{\"zero burst\", 1, 0, true},\n\t\t{\"negative burst\", 1, -1, true},\n\t}\n\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\t_, err := New(tt.rate, tt.burst, &fakeClock{now: time.Unix(0, 0)})\n\t\t\tif (err != nil) != tt.wantErr {\n\t\t\t\tt.Fatalf(\"err=%v wantErr=%v\", err, tt.wantErr)\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestAllowN(t *testing.T) {\n\ttests := []struct {\n\t\tname  string\n\t\trate  float64\n\t\tburst int\n\t\tsteps []step\n\t}{\n\t\t{\n\t\t\tname:  \"consume and refill\",\n\t\t\trate:  2,\n\t\t\tburst: 3,\n\t\t\tsteps: []step{\n\t\t\t\t{0, 2, true},\n\t\t\t\t{0, 2, false},\n\t\t\t\t{500 * time.Millisecond, 1, true},\n\t\t\t\t{250 * time.Millisecond, 1, true},\n\t\t\t\t{250 * time.Millisecond, 1, true},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tname:  \"burst cap\",\n\t\t\trate:  10,\n\t\t\tburst: 2,\n\t\t\tsteps: []step{\n\t\t\t\t{0, 2, true},\n\t\t\t\t{time.Second, 2, true},\n\t\t\t\t{0, 1, false},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tname:  \"invalid n\",\n\t\t\trate:  1,\n\t\t\tburst: 1,\n\t\t\tsteps: []step{\n\t\t\t\t{0, 0, false},\n\t\t\t\t{0, -1, false},\n\t\t\t},\n\t\t},\n\t}\n\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\tfc := &fakeClock{now: time.Unix(0, 0)}\n\t\t\tb, err := New(tt.rate, tt.burst, fc)\n\t\t\tif err != nil {\n\t\t\t\tt.Fatal(err)\n\t\t\t}\n\t\t\tfor i, s := range tt.steps {\n\t\t\t\tfc.Advance(s.advance)\n\t\t\t\tif got := b.AllowN(s.n); got != s.want {\n\t\t\t\t\tt.Fatalf(\"step %d: got %v want %v\", i, got, s.want)\n\t\t\t\t}\n\t\t\t}\n\t\t})\n\t}\n}\n```",
+          "output_characters": 3228,
+          "output_sha256": "be37e5ffaf9ac8cabc857f6b0ed3267a4f7a3e769ad2dcde8b632f7b59b0ce5b",
+          "prompt_tokens": 148,
+          "reasoning_characters": 13038,
+          "reasoning_sha256": "84264361560245d19549bff7d20c59382c0f06921e09cc980955ea951a9d1e60",
+          "response_tail_seconds": 0.000364,
+          "run": 4,
+          "stream_done_marker": true,
+          "stream_sha256": "f3b12cbc59414b6afe1251a9bf6036db77e90edec7dd5ee3d67df109deab56f0",
+          "time_to_first_visible_seconds": 32.325827,
+          "time_to_last_output_seconds": 39.528408,
+          "ttft_seconds": 0.19759,
+          "wall_seconds": 39.528772
+        },
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 4667,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 38.000982,
+          "decode_tokens_per_second": 122.786,
+          "finish_reason": "stop",
+          "measured_sse_events": 4664,
+          "output": "```go\n// ratelimit.go\npackage ratelimit\n\nimport (\n\t\"errors\"\n\t\"math\"\n\t\"sync\"\n\t\"time\"\n)\n\n// Clock is an injectable time source.\ntype Clock interface {\n\tNow() time.Time\n}\n\n// Limiter is a concurrency-safe token-bucket rate limiter.\ntype Limiter struct {\n\tmu     sync.Mutex\n\trate   float64\n\tburst  float64\n\ttokens float64\n\tlast   time.Time\n\tclock  Clock\n}\n\n// New creates a Limiter with rate tokens per second and the given burst capacity.\nfunc New(rate float64, burst int, clock Clock) (*Limiter, error) {\n\tif clock == nil {\n\t\treturn nil, errors.New(\"ratelimit: nil clock\")\n\t}\n\tif math.IsNaN(rate) || math.IsInf(rate, 0) || rate <= 0 {\n\t\treturn nil, errors.New(\"ratelimit: rate must be positive and finite\")\n\t}\n\tif burst <= 0 {\n\t\treturn nil, errors.New(\"ratelimit: burst must be positive\")\n\t}\n\treturn &Limiter{\n\t\trate:   rate,\n\t\tburst:  float64(burst),\n\t\ttokens: float64(burst),\n\t\tlast:   clock.Now(),\n\t\tclock:  clock,\n\t}, nil\n}\n\n// AllowN reports whether n tokens are available, consuming them if so.\nfunc (l *Limiter) AllowN(n int) bool {\n\tif n <= 0 {\n\t\treturn false\n\t}\n\n\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\n\tif float64(n) > l.burst {\n\t\treturn false\n\t}\n\n\tnow := l.clock.Now()\n\tif now.After(l.last) {\n\t\telapsed := now.Sub(l.last).Seconds()\n\t\tl.tokens += elapsed * l.rate\n\t\tif l.tokens > l.burst {\n\t\t\tl.tokens = l.burst\n\t\t}\n\t\tl.last = now\n\t}\n\n\tif l.tokens >= float64(n) {\n\t\tl.tokens -= float64(n)\n\t\treturn true\n\t}\n\treturn false\n}\n```\n\n```go\n// ratelimit_test.go\npackage ratelimit\n\nimport (\n\t\"math\"\n\t\"sync\"\n\t\"sync/atomic\"\n\t\"testing\"\n\t\"time\"\n)\n\ntype fakeClock struct {\n\tmu  sync.Mutex\n\tnow time.Time\n}\n\nfunc (c *fakeClock) Now() time.Time {\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\treturn c.now\n}\n\nfunc (c *fakeClock) Advance(d time.Duration) {\n\tc.mu.Lock()\n\tc.now = c.now.Add(d)\n\tc.mu.Unlock()\n}\n\nfunc TestNewValidation(t *testing.T) {\n\tclock := &fakeClock{now: time.Unix(0, 0)}\n\ttests := []struct {\n\t\tname    string\n\t\trate    float64\n\t\tburst   int\n\t\tclock   Clock\n\t\twantErr bool\n\t}{\n\t\t{\"valid\", 1, 1, clock, false},\n\t\t{\"zero rate\", 0, 1, clock, true},\n\t\t{\"negative rate\", -1, 1, clock, true},\n\t\t{\"nan rate\", math.NaN(), 1, clock, true},\n\t\t{\"infinite rate\", math.Inf(1), 1, clock, true},\n\t\t{\"zero burst\", 1, 0, clock, true},\n\t\t{\"negative burst\", 1, -1, clock, true},\n\t\t{\"nil clock\", 1, 1, nil, true},\n\t}\n\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\t_, err := New(tt.rate, tt.burst, tt.clock)\n\t\t\tif (err != nil) != tt.wantErr {\n\t\t\t\tt.Fatalf(\"New() error = %v, wantErr %v\", err, tt.wantErr)\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestAllowN(t *testing.T) {\n\ttype step struct {\n\t\tadvance time.Duration\n\t\tn       int\n\t\twant    bool\n\t}\n\n\ttests := []struct {\n\t\tname  string\n\t\trate  float64\n\t\tburst int\n\t\tsteps []step\n\t}{\n\t\t{\n\t\t\tname:  \"burst then refill\",\n\t\t\trate:  2,\n\t\t\tburst: 3,\n\t\t\tsteps: []step{\n\t\t\t\t{0, 3, true},\n\t\t\t\t{0, 1, false},\n\t\t\t\t{500 * time.Millisecond, 1, true},\n\t\t\t\t{0, 1, false},\n\t\t\t\t{time.Second, 2, true},\n\t\t\t\t{10 * time.Second, 3, true},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tname:  \"n greater than burst\",\n\t\t\trate:  1,\n\t\t\tburst: 2,\n\t\t\tsteps: []step{\n\t\t\t\t{0, 3, false},\n\t\t\t\t{0, 2, true},\n\t\t\t\t{0, 1, false},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tname:  \"nonpositive n\",\n\t\t\trate:  1,\n\t\t\tburst: 1,\n\t\t\tsteps: []step{\n\t\t\t\t{0, 0, false},\n\t\t\t\t{0, -1, false},\n\t\t\t\t{0, 1, true},\n\t\t\t\t{0, 1, false},\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\tname:  \"refill capped at burst\",\n\t\t\trate:  10,\n\t\t\tburst: 2,\n\t\t\tsteps: []step{\n\t\t\t\t{0, 2, true},\n\t\t\t\t{time.Hour, 2, true},\n\t\t\t\t{0, 1, false},\n\t\t\t},\n\t\t},\n\t}\n\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\tclock := &fakeClock{now: time.Unix(0, 0)}\n\t\t\tlimiter, err := New(tt.rate, tt.burst, clock)\n\t\t\tif err != nil {\n\t\t\t\tt.Fatalf(\"New() error = %v\", err)\n\t\t\t}\n\n\t\t\tfor i, s := range tt.steps {\n\t\t\t\tclock.Advance(s.advance)\n\t\t\t\tif got := limiter.AllowN(s.n); got != s.want {\n\t\t\t\t\tt.Fatalf(\"step %d: AllowN(%d) = %v, want %v\", i, s.n, got, s.want)\n\t\t\t\t}\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestConcurrentAllowN(t *testing.T) {\n\tclock := &fakeClock{now: time.Unix(0, 0)}\n\tlimiter, err := New(1, 100, clock)\n\tif err != nil {\n\t\tt.Fatalf(\"New() error = %v\", err)\n\t}\n\n\tvar allowed int64\n\tvar wg sync.WaitGroup\n\tfor i := 0; i < 200; i++ {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n\t\t\tif limiter.AllowN(1) {\n\t\t\t\tatomic.AddInt64(&allowed, 1)\n\t\t\t}\n\t\t}()\n\t}\n\twg.Wait()\n\n\tif allowed != 100 {\n\t\tt.Fatalf(\"allowed = %d, want 100\", allowed)\n\t}\n}\n```",
+          "output_characters": 4312,
+          "output_sha256": "03c833dde65bbece41c37dd25082146d07ea11935bcce97cc88c2fdaa1b06827",
+          "prompt_tokens": 149,
+          "reasoning_characters": 11143,
+          "reasoning_sha256": "2bcc9b64a733cef58da714dd007a75cd999518ecb4e9394b48fc2edd360227ba",
+          "response_tail_seconds": 7.1e-05,
+          "run": 5,
+          "stream_done_marker": true,
+          "stream_sha256": "4004131dc010bf97921fd99df9e83f6101fe8dc413448d3e9f2121f078856a69",
+          "time_to_first_visible_seconds": 28.239152,
+          "time_to_last_output_seconds": 38.198814,
+          "ttft_seconds": 0.197832,
+          "wall_seconds": 38.198885
+        }
+      ],
+      "time_to_last_output_seconds": {
+        "maximum": 43.691,
+        "median": 40.215,
+        "minimum": 38.199,
+        "p90": 43.691
+      },
+      "ttft_seconds": {
+        "maximum": 0.254,
+        "median": 0.198,
+        "minimum": 0.197,
+        "p90": 0.254
+      },
+      "wall_seconds": {
+        "maximum": 43.724,
+        "median": 40.245,
+        "minimum": 38.199,
+        "p90": 43.724
+      }
+    },
+    "prose": {
+      "completion_gate": {
+        "passed": 5,
+        "total": 5
+      },
+      "decode_tokens_per_second": {
+        "maximum": 99.122,
+        "median": 79.298,
+        "minimum": 75.979,
+        "p90": 99.122
+      },
+      "pooled_decode_tokens_per_second": 85.648,
+      "runs": [
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 2432,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 24.525237,
+          "decode_tokens_per_second": 99.122,
+          "finish_reason": "stop",
+          "measured_sse_events": 2430,
+          "output": "Internal Engineering Memo\n\nSubject: Local AI capacity: buy now or improve utilisation first?\n\nThe decision before us is not whether local AI capacity has value\u2014it does\u2014but whether the next marginal unit of capacity should be bought before we have exhausted the cheaper, more reversible option of using what we already own. My recommendation is to defer purchase for one quarter and run a focused utilisation program with explicit exit criteria. If demand remains constrained after that work, and latency or reliability objectives are still at risk, we should buy, but only against a measured shortfall rather than projected discomfort.\n\nThe cost case is easy to misread. A new node carries capital cost, depreciation, power, cooling, rack space, spares, driver and firmware maintenance, and the engineering time to integrate it. Those costs are visible and durable. The cost of poor utilisation is subtler: idle accelerator-hours, fragmented memory, duplicate model copies, small batches, and queues that force users to wait or retry. We should measure both. A useful baseline is not average utilisation but the distribution of busy time, memory pressure, queue delay, and deferred work by workload class, plus accelerator-hours per accepted request. Average utilisation can look healthy while p95 latency is poor because a few large jobs monopolise memory or because scheduling leaves gaps between short interactive requests. The first question is whether we are short of capacity or short of scheduling, batching, and model lifecycle discipline.\n\nLatency and reliability complicate the buy decision. More hardware can reduce queueing and provide failure domains, but it can also increase operational surface area for a small team. If we buy without fixing scheduling, we may simply spread the same inefficiency across more devices. Conversely, aggressive utilisation improvements\u2014larger batches, tighter packing, longer residency, shared model instances\u2014can improve throughput while hurting tail latency or making failures more correlated. We should treat those as engineering tradeoffs with service-level objectives, not as free wins. Reliability also argues for keeping some headroom: a cluster running at nominal full utilisation has no room for failover, maintenance, or thermal derating. The target is not maximum utilisation; it is enough effective capacity to meet latency and reliability targets at acceptable cost.\n\nOpportunity cost is the strongest reason to sequence this carefully. The same capital and attention could fund observability, request routing, caching, quantization, model right-sizing, batch scheduling, and better capacity forecasting. Those investments are usually cheaper, faster to deploy, and more reversible than a hardware purchase. They also make any later purchase better sized. Hardware is not perfectly irreversible\u2014it can be resold or repurposed\u2014but resale value drops, rack and power commitments persist, and vendor-specific accelerators can lock us into a software stack. A utilisation program is reversible: we can change schedulers, roll back batching policies, and stop experiments without stranded capital. That asymmetry matters for a small team.\n\nI acknowledge real uncertainty. Our utilisation data may be incomplete, workload forecasts may be wrong, and some latency-sensitive workloads may not tolerate the batching or sharing that improves utilisation. There may also be a genuine near-term demand spike that optimisation cannot absorb. So the recommendation is not \u201cnever buy.\u201d It is \u201cdo not buy yet, and define the trigger now.\u201d Over the next quarter, instrument queueing and memory pressure by workload, remove duplicate model residency, tune batching and concurrency against p95 and p99 latency, and track how much demand is actually deferred. Set a decision gate: if sustained demand still exceeds effective capacity after those changes, or if reliability headroom falls below an agreed threshold, approve the purchase. If the shortfall is spiky rather than sustained, use cloud burst or a lease as a reversible bridge. This keeps cost tied to evidence, protects latency and reliability, preserves optionality, and avoids spending irreversible capital on a problem that may be partly operational.",
+          "output_characters": 4252,
+          "output_sha256": "32e5c404bb154a9a658adb0e3d6354fc82339d64479b1fb5a9dab8cbd88d417c",
+          "prompt_tokens": 137,
+          "reasoning_characters": 7933,
+          "reasoning_sha256": "9acf38bd0950c9f71a465139647e90916c9b60bd7eddf20c6ca69590d80fcc8d",
+          "response_tail_seconds": 0.02859,
+          "run": 1,
+          "stream_done_marker": true,
+          "stream_sha256": "2ee1c7c45ccf090f641cf4f90c9c3febfeedd653887ca8b9e07114f5bea2b9db",
+          "time_to_first_visible_seconds": 21.688199,
+          "time_to_last_output_seconds": 24.725943,
+          "ttft_seconds": 0.200706,
+          "wall_seconds": 24.754533
+        },
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 2016,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 26.520621,
+          "decode_tokens_per_second": 75.979,
+          "finish_reason": "stop",
+          "measured_sse_events": 2014,
+          "output": "**Internal Engineering Memo**\n\n**To:** Engineering Leadership  \n**From:** ML Platform and Infrastructure  \n**Subject:** Local AI capacity: buy more hardware or improve utilisation?\n\nWe need to decide whether to add local AI hardware now or first improve how we use what we already own. My recommendation is to defer a new hardware order and commit to a time-boxed utilisation program with explicit purchase triggers. This is not a rejection of additional capacity; it is a sequencing decision that keeps the option open while we reduce the risk of buying expensive idle capacity.\n\nThe cost case is straightforward but easy to misread. New accelerators carry capital cost, depreciation, power, cooling, rack space, spares, firmware management, and operational attention. Existing capacity that is allocated but not doing useful work is equally expensive, just less visible. We should not rely on a single \u201cGPU utilisation\u201d number, because allocation is not the same as productive work. Memory reservation, small batch sizes, idle replicas, data-loading stalls, CPU preprocessing, storage bottlenecks, and queueing can all make a cluster look busy while delivering poor goodput. The relevant measure is effective throughput per workload under its latency objective, not average occupancy.\n\nLatency and reliability make the decision more subtle. Utilisation improvements often come from larger batches, tighter co-location, or more aggressive scheduling, and those changes can improve cost while worsening tail latency. A scheduler that fills every gap may be excellent for offline jobs and unacceptable for interactive inference. We need SLO-aware admission control, priority classes, isolation for latency-sensitive work, and enough headroom for failover. More hardware can improve redundancy, but it also adds failure domains, driver and firmware complexity, and power and cooling constraints. A utilisation program must therefore preserve reliability margin rather than simply overcommit the fleet.\n\nOpportunity cost matters on both sides. Capital spent on accelerators is unavailable for storage, networking, model efficiency work, caching, routing, or better scheduling. Some of those investments are likely to produce capacity more cheaply than a purchase, especially if our workloads have variable demand or can tolerate routing between local and rented capacity. But software improvements are not free either; they consume senior engineering time and have diminishing returns. The right comparison is not \u201chardware versus nothing\u201d but \u201chardware now versus a bounded utilisation effort plus a later, better-informed purchase.\u201d\n\nReversibility should push us toward the lower-commitment step first. Scheduling, batching, observability, and placement changes are comparatively easy to revise or roll back. A hardware purchase is much less reversible: lead times, resale value, rack and power changes, and vendor-specific software commitments can lock us in for years. That asymmetry argues for buying information before buying capacity.\n\nI propose an eight-to-twelve-week program to instrument per-job active time, memory use, queue wait, tail latency, retries, and power; right-size replicas; improve batching and caching; prewarm critical models; and remove data-pipeline stalls. We should set a decision date and pre-agree purchase triggers. A purchase becomes justified if SLO-compliant demand exceeds effective capacity for a sustained period after these changes, if projected twelve-month demand remains above optimised capacity, and if the fully loaded cost of ownership compares favourably with renting or delaying. Reliability-driven purchases, such as maintaining N+1 capacity, should be evaluated separately from throughput purchases.\n\nThere is real uncertainty here. Our utilisation data may be incomplete, workload mix may shift, model sizes may grow, and software gains may disappoint. That is exactly why a staged decision is better than a permanent \u201cno.\u201d The recommendation is to improve utilisation first, fund the instrumentation and scheduling work, and keep a standing option to buy when the triggers are met. If we cannot show measurable progress within the window, we should revisit the purchase rather than let the decision drift.",
+          "output_characters": 4255,
+          "output_sha256": "cf5c217cf892d798bf1f4d7fda25b198909b1a976ec00d3e1cf17eec377a6e20",
+          "prompt_tokens": 139,
+          "reasoning_characters": 5940,
+          "reasoning_sha256": "717bf72f0d8085b32db2bd72cfd4cac7d49bc648858be43ae64a6098010e5ea4",
+          "response_tail_seconds": 0.000322,
+          "run": 2,
+          "stream_done_marker": true,
+          "stream_sha256": "75a358aac061538aba0853e1e274a183afec247a8cfdab742385d4f7d28a6474",
+          "time_to_first_visible_seconds": 16.371585,
+          "time_to_last_output_seconds": 26.718224,
+          "ttft_seconds": 0.197603,
+          "wall_seconds": 26.718546
+        },
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 2589,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 27.27846,
+          "decode_tokens_per_second": 94.873,
+          "finish_reason": "stop",
+          "measured_sse_events": 2587,
+          "output": "Internal Engineering Memo\n\nTo: Engineering Leadership\nFrom: Platform Engineering\nSubject: Local AI capacity: buy more hardware or improve utilisation?\n\nRecommendation: do not purchase additional local AI hardware in this budget cycle. Approve a bounded utilisation programme and a small, reversible cloud-burst allowance, then revisit the purchase decision against measured triggers. The case for more local capacity may become compelling, but we do not yet have evidence that capacity, rather than scheduling and workload shape, is the binding constraint.\n\nThe cost argument is subtler than sticker price. Additional local AI hardware carries capital cost plus power, cooling, rack space, spares, firmware and driver maintenance, and the engineering attention of a small team. Idle capacity is expensive even when it is already paid for, but so is capacity purchased to cover a peak that occurs a few hours a week. We should compare the marginal cost of buying and operating another node against the marginal cost of scheduling, batching, right-sizing models, caching repeated work, and moving tolerant jobs to off-peak windows. If average utilisation is low but peak queueing is high, the right fix may be admission control and prioritisation rather than more silicon. If utilisation is high across the working day and queues persist, the purchase case strengthens. Average utilisation alone is not enough evidence; it can hide fragmentation, long queue delays, and workloads that cannot share the same hardware efficiently.\n\nLatency and reliability pull in opposite directions. Local inference can offer predictable latency and data locality, but shared hardware under load can produce long tail latency, and batching improves throughput at the expense of individual request latency. A small cloud-burst path can absorb spikes and provide a failure domain when local nodes are down, but it introduces egress, vendor dependency, and cost variability. We should define service-level objectives for p95 latency, queue delay, and rejection rate, and measure them before deciding. Reliability also has a capacity dimension: spare nodes and redundant power are expensive, and a single local cluster can become a single point of failure. Buying one more node may improve throughput without improving resilience if it shares the same power, cooling, or scheduler failure domain. For a small team, operational simplicity is itself a reliability feature.\n\nOpportunity cost matters because the team is small. A purchase consumes capital and procurement time, but the utilisation programme consumes engineering time. The programme should be scoped to proven, low-risk changes: telemetry on queue depth and utilisation, fair-share quotas, preemption for interactive work, batch scheduling for tolerant jobs, model routing to smaller models where acceptable, and caching. These are reversible and can be stopped if they do not pay back. A hardware purchase is much less reversible: depreciation, resale friction, and operational commitments make it hard to undo. That asymmetry argues for buying options before buying assets. Cloud burst is not free, but it is a reversible option that can cover uncertainty while we learn.\n\nUncertainty is real. We do not yet have clean data on workload mix, arrival bursts, model-size distribution, or how much demand is deferrable. Vendor roadmaps and cloud prices may change. The recommendation is therefore staged: run the utilisation programme for a quarter, publish weekly utilisation and latency evidence, and set explicit triggers for purchase. If sustained utilisation remains high during business hours, p95 queue delay breaches the agreed SLO, rejection rates are material, and the forecast shows persistent demand rather than a short spike, we should buy. If the data shows low average utilisation with sharp peaks, we should keep improving scheduling and use reversible burst capacity. This approach protects cost, latency, and reliability while preserving the option to buy when the evidence is stronger.",
+          "output_characters": 4041,
+          "output_sha256": "558452f15687d07d823b044f1b1215a27b86f89e2e5be1a2e0bef33ff98faf18",
+          "prompt_tokens": 138,
+          "reasoning_characters": 8979,
+          "reasoning_sha256": "e7f87880162cd4376f3961a54845b8595989c5796df150e34b6fe8ab7c4a33f9",
+          "response_tail_seconds": 0.035304,
+          "run": 3,
+          "stream_done_marker": true,
+          "stream_sha256": "6993d3bf6a6af6e632af57c1cb185693977e0bf2a78c294e56d8c6b90baef34a",
+          "time_to_first_visible_seconds": 23.692521,
+          "time_to_last_output_seconds": 27.477177,
+          "ttft_seconds": 0.198717,
+          "wall_seconds": 27.512481
+        },
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 2107,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 26.558037,
+          "decode_tokens_per_second": 79.298,
+          "finish_reason": "stop",
+          "measured_sse_events": 2105,
+          "output": "To: Engineering Leadership  \nFrom: Platform Engineering  \nDate: 12 June 2026  \nSubject: Local AI capacity: buy more hardware or improve utilisation first\n\nWe need to decide whether to add local AI hardware or make better use of the fleet we already own. The pressure to buy is understandable: queues appear during peaks, model sizes are growing, and teams do not want latency surprises. But before treating that as a capacity shortage, we should separate genuine demand growth from poor visibility, conservative allocation, and scheduling that leaves expensive accelerators idle while requests wait. My recommendation is to defer a capacity purchase for one focused four-to-six week utilisation programme, reserve the budget, and set explicit triggers for revisiting the decision. If those triggers are met, we should buy; if they are not, we should not.\n\nThe cost case is not just the purchase price. Local AI hardware carries power, cooling, rack space, spares, firmware and driver maintenance, and the engineering time to operate another failure domain. Idle capacity is especially expensive because it depreciates while producing nothing. The opportunity cost matters too: capital spent on additional accelerators is capital not spent on observability, scheduling, model efficiency, storage, or reliability work, and engineering time spent integrating new hardware is time not spent reducing demand. Local hardware can be cheaper than cloud at steady, high useful utilisation, but it is often a poor deal when purchased to cover short peaks that could be absorbed by queueing, prioritisation, or selective cloud burst. We should compare the marginal cost per useful request or token under each option, not the sticker price per device.\n\nLatency and reliability pull in both directions. Better batching and consolidation can raise throughput, but they can also increase tail latency, create noisy-neighbour effects, and reduce headroom for failover. More hardware adds capacity and redundancy, but it also adds failure modes and operational load for a small team. We should define service-level objectives for interactive and batch work, then measure queue delay, rejection rate, p95 and p99 latency, memory pressure, preemption, and actual useful throughput. A single \u201cGPU utilisation\u201d number is misleading: allocated memory is not active compute, and a busy device is not necessarily doing useful work. We need to know whether we are short of compute, memory, concurrency, or simply scheduling.\n\nThe utilisation programme should be concrete but reversible. We can instrument demand by model and tenant, right-size and quantise models where quality allows, add caching and request routing, move small or delay-tolerant work to CPU or off-peak windows, consolidate underused replicas, and use partitioning or time-slicing only where isolation and latency remain acceptable. Admission control and priority queues can protect interactive traffic while batch work fills gaps. Cloud burst can cover exceptional peaks without committing capital. These changes are software-led, measurable, and easy to roll back; a hardware purchase is not. Lead times, resale value, and vendor roadmap uncertainty all make the purchase less reversible than it first appears.\n\nI am not certain that four to six weeks will recover enough capacity, and the thresholds should be calibrated rather than treated as precise. A reasonable trigger would be sustained useful utilisation above roughly seventy to eighty percent after reclaiming obvious waste, with queue delay or rejection breaching the agreed service level for two consecutive weeks, or a forecast that exceeds local capacity with no acceptable cloud or queueing trade-off. Data-residency or offline requirements could also justify local capacity independently. If the programme shows that we are genuinely compute-bound, we should buy a measured increment rather than a large speculative one. If the immediate risk is reliability, we should buy minimal redundancy or spares, not capacity. The clear recommendation is therefore to improve utilisation first, keep the purchase option open, and revisit with evidence rather than intuition.",
+          "output_characters": 4176,
+          "output_sha256": "e52bd18f70db7b7b5097aba28ab574293b51849aafd0be0a8856b5769e8f0440",
+          "prompt_tokens": 140,
+          "reasoning_characters": 6261,
+          "reasoning_sha256": "e8771c329ee7b909cefe70c5f5e0e1a506764d2c43c0fc831f5694d40a518a93",
+          "response_tail_seconds": 0.000151,
+          "run": 4,
+          "stream_done_marker": true,
+          "stream_sha256": "c5c5818ce20554cd4b3b42d6006c542bd43bea05240212bbc367c717f00cc9c0",
+          "time_to_first_visible_seconds": 17.02781,
+          "time_to_last_output_seconds": 26.757847,
+          "ttft_seconds": 0.199811,
+          "wall_seconds": 26.757998
+        },
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 1296,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 16.954169,
+          "decode_tokens_per_second": 76.382,
+          "finish_reason": "stop",
+          "measured_sse_events": 1294,
+          "output": "**Internal Engineering Memo**\n\n**To:** Leadership Team  \n**From:** Platform Engineering  \n**Subject:** Local AI capacity: purchase versus utilisation\n\nWe need to decide whether to add local AI hardware or to get more useful work from the accelerators we already own. The question is not purely financial, because the same decision affects latency, reliability, operational load, and how much flexibility we retain if demand changes. My recommendation is to defer a hardware purchase for one quarter and fund a focused utilisation program with explicit exit criteria. If demand still exceeds capacity after that work, we should buy the smallest incremental configuration that clears the measured bottleneck, preferably through a lease or a configuration with resale value. I would not approve a large purchase now on the strength of current utilisation numbers alone.\n\nThe cost case for buying is weaker than it first appears. The purchase price is only part of the commitment; power, cooling, rack space, spare parts, firmware and driver maintenance, and engineering time all scale with the fleet. Idle accelerators still consume budget and attention. Utilisation improvements have a different cost profile because they are mostly software and process work: better scheduling, request batching, model placement, caching, admission control, and routing between local and burst capacity. Those changes are not free, but they are usually cheaper than another node and they can be delivered incrementally. The important caveat is that utilisation is not a single number. A cluster can look busy while the wrong resource is saturated, and a high average can hide long queues during peaks. We should measure queue time, time-to-first-token, completion latency, preemption, and failed or retried jobs before treating \u201cutilisation\u201d as an argument for or against capex.\n\nLatency and reliability pull in opposite directions if we push utilisation too hard. Better packing and batching can reduce cost per request and sometimes improve throughput, but they can also increase tail latency and make failures more disruptive because there is less headroom to absorb a node loss or a maintenance event. We need a reserved margin for failover and for the unpredictable bursts that local capacity exists to serve. That means the target is not maximum utilisation; it is the highest utilisation that still meets our latency objectives and keeps a credible failure reserve. If the current fleet cannot meet those objectives even after scheduling and placement improvements, that is real evidence for additional capacity. If it can, a purchase would mainly be buying comfort.\n\nOpportunity cost matters because this is a small team. Every hour spent integrating, tuning, and operating new hardware is an hour not spent on reliability, observability, security, or the product work that creates demand in the first place. Capital spent on accelerators is also capital not available for cloud burst capacity, software efficiency, or a later generation of hardware. Hardware is relatively irreversible: it depreciates, it is difficult to redeploy quickly, and it can become mismatched to model architectures or memory requirements. Utilisation work and leased capacity are more reversible. A staged decision preserves the option to buy when the evidence is stronger, while a large purchase locks us into a forecast we do not yet trust.\n\nThere is genuine uncertainty here. Our demand forecast depends on model mix, customer adoption, and whether we can shift some workloads to cheaper execution paths. We may discover that the bottleneck is memory capacity rather than compute, or that a small number of workloads dominate queue time. A four-to-six week measurement and tuning pass should tell us which constraint is real. I would set gates: sustained queue delay above target, repeated preemption or rejection, and failure-reserve violations after optimisation. If those gates are met, we buy; if not, we keep optimising and revisit. This is a recommendation to sequence the decision, not to avoid it. The likely outcome is that we need some additional capacity eventually, but we should earn that purchase with measured evidence rather than buy our way past problems that scheduling and operations can still solve.",
+          "output_characters": 4290,
+          "output_sha256": "8e30b50a6f12d78f2667418f64dc208bb34c97201e222441d7091383ec600201",
+          "prompt_tokens": 140,
+          "reasoning_characters": 2477,
+          "reasoning_sha256": "65fa145cd571605f1922b732d2e21c126335e98d3cd078306cdc82c901ae118f",
+          "response_tail_seconds": 0.000116,
+          "run": 5,
+          "stream_done_marker": true,
+          "stream_sha256": "1ca0f42780768d3ffb4e4059976766eef95e722c1d635ffe7a06a25330f822de",
+          "time_to_first_visible_seconds": 6.156116,
+          "time_to_last_output_seconds": 17.153592,
+          "ttft_seconds": 0.199424,
+          "wall_seconds": 17.153709
+        }
+      ],
+      "time_to_last_output_seconds": {
+        "maximum": 27.477,
+        "median": 26.718,
+        "minimum": 17.154,
+        "p90": 27.477
+      },
+      "ttft_seconds": {
+        "maximum": 0.201,
+        "median": 0.199,
+        "minimum": 0.198,
+        "p90": 0.201
+      },
+      "wall_seconds": {
+        "maximum": 27.512,
+        "median": 26.719,
+        "minimum": 17.154,
+        "p90": 27.512
+      }
+    },
+    "structured": {
+      "completion_gate": {
+        "passed": 5,
+        "total": 5
+      },
+      "decode_tokens_per_second": {
+        "maximum": 168.294,
+        "median": 162.559,
+        "minimum": 155.168,
+        "p90": 168.294
+      },
+      "pooled_decode_tokens_per_second": 162.79,
+      "runs": [
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 709,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 4.358693,
+          "decode_tokens_per_second": 162.434,
+          "finish_reason": "stop",
+          "measured_sse_events": 707,
+          "output": "[\n  {\"index\": 1, \"square\": 1},\n  {\"index\": 2, \"square\": 4},\n  {\"index\": 3, \"square\": 9},\n  {\"index\": 4, \"square\": 16},\n  {\"index\": 5, \"square\": 25},\n  {\"index\": 6, \"square\": 36},\n  {\"index\": 7, \"square\": 49},\n  {\"index\": 8, \"square\": 64},\n  {\"index\": 9, \"square\": 81},\n  {\"index\": 10, \"square\": 100},\n  {\"index\": 11, \"square\": 121},\n  {\"index\": 12, \"square\": 144},\n  {\"index\": 13, \"square\": 169},\n  {\"index\": 14, \"square\": 196},\n  {\"index\": 15, \"square\": 225},\n  {\"index\": 16, \"square\": 256},\n  {\"index\": 17, \"square\": 289},\n  {\"index\": 18, \"square\": 324},\n  {\"index\": 19, \"square\": 361},\n  {\"index\": 20, \"square\": 400},\n  {\"index\": 21, \"square\": 441},\n  {\"index\": 22, \"square\": 484},\n  {\"index\": 23, \"square\": 529},\n  {\"index\": 24, \"square\": 576},\n  {\"index\": 25, \"square\": 625},\n  {\"index\": 26, \"square\": 676},\n  {\"index\": 27, \"square\": 729},\n  {\"index\": 28, \"square\": 784},\n  {\"index\": 29, \"square\": 841},\n  {\"index\": 30, \"square\": 900},\n  {\"index\": 31, \"square\": 961},\n  {\"index\": 32, \"square\": 1024},\n  {\"index\": 33, \"square\": 1089},\n  {\"index\": 34, \"square\": 1156},\n  {\"index\": 35, \"square\": 1225},\n  {\"index\": 36, \"square\": 1296},\n  {\"index\": 37, \"square\": 1369},\n  {\"index\": 38, \"square\": 1444},\n  {\"index\": 39, \"square\": 1521},\n  {\"index\": 40, \"square\": 1600},\n  {\"index\": 41, \"square\": 1681},\n  {\"index\": 42, \"square\": 1764},\n  {\"index\": 43, \"square\": 1849},\n  {\"index\": 44, \"square\": 1936},\n  {\"index\": 45, \"square\": 2025},\n  {\"index\": 46, \"square\": 2116},\n  {\"index\": 47, \"square\": 2209},\n  {\"index\": 48, \"square\": 2304},\n  {\"index\": 49, \"square\": 2401},\n  {\"index\": 50, \"square\": 2500}\n]",
+          "output_characters": 1600,
+          "output_sha256": "b357eaecb1f80ddb0c0131e67d4bd0edc32f8df925960270694b2f896b1c8d04",
+          "prompt_tokens": 126,
+          "reasoning_characters": 147,
+          "reasoning_sha256": "1a61fecb843eb78bbb7b5c28733b9a9587c1cc8bf3c58e77a58e32dd742c473b",
+          "response_tail_seconds": 0.000185,
+          "run": 1,
+          "stream_done_marker": true,
+          "stream_sha256": "ad62703abe3fbf667f064b111544c307e453845cf12eade19bbd0b1b828eb55d",
+          "time_to_first_visible_seconds": 0.662603,
+          "time_to_last_output_seconds": 4.557012,
+          "ttft_seconds": 0.198319,
+          "wall_seconds": 4.557197
+        },
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 708,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 4.200975,
+          "decode_tokens_per_second": 168.294,
+          "finish_reason": "stop",
+          "measured_sse_events": 706,
+          "output": "[\n  {\"index\": 1, \"square\": 1},\n  {\"index\": 2, \"square\": 4},\n  {\"index\": 3, \"square\": 9},\n  {\"index\": 4, \"square\": 16},\n  {\"index\": 5, \"square\": 25},\n  {\"index\": 6, \"square\": 36},\n  {\"index\": 7, \"square\": 49},\n  {\"index\": 8, \"square\": 64},\n  {\"index\": 9, \"square\": 81},\n  {\"index\": 10, \"square\": 100},\n  {\"index\": 11, \"square\": 121},\n  {\"index\": 12, \"square\": 144},\n  {\"index\": 13, \"square\": 169},\n  {\"index\": 14, \"square\": 196},\n  {\"index\": 15, \"square\": 225},\n  {\"index\": 16, \"square\": 256},\n  {\"index\": 17, \"square\": 289},\n  {\"index\": 18, \"square\": 324},\n  {\"index\": 19, \"square\": 361},\n  {\"index\": 20, \"square\": 400},\n  {\"index\": 21, \"square\": 441},\n  {\"index\": 22, \"square\": 484},\n  {\"index\": 23, \"square\": 529},\n  {\"index\": 24, \"square\": 576},\n  {\"index\": 25, \"square\": 625},\n  {\"index\": 26, \"square\": 676},\n  {\"index\": 27, \"square\": 729},\n  {\"index\": 28, \"square\": 784},\n  {\"index\": 29, \"square\": 841},\n  {\"index\": 30, \"square\": 900},\n  {\"index\": 31, \"square\": 961},\n  {\"index\": 32, \"square\": 1024},\n  {\"index\": 33, \"square\": 1089},\n  {\"index\": 34, \"square\": 1156},\n  {\"index\": 35, \"square\": 1225},\n  {\"index\": 36, \"square\": 1296},\n  {\"index\": 37, \"square\": 1369},\n  {\"index\": 38, \"square\": 1444},\n  {\"index\": 39, \"square\": 1521},\n  {\"index\": 40, \"square\": 1600},\n  {\"index\": 41, \"square\": 1681},\n  {\"index\": 42, \"square\": 1764},\n  {\"index\": 43, \"square\": 1849},\n  {\"index\": 44, \"square\": 1936},\n  {\"index\": 45, \"square\": 2025},\n  {\"index\": 46, \"square\": 2116},\n  {\"index\": 47, \"square\": 2209},\n  {\"index\": 48, \"square\": 2304},\n  {\"index\": 49, \"square\": 2401},\n  {\"index\": 50, \"square\": 2500}\n]",
+          "output_characters": 1600,
+          "output_sha256": "b357eaecb1f80ddb0c0131e67d4bd0edc32f8df925960270694b2f896b1c8d04",
+          "prompt_tokens": 130,
+          "reasoning_characters": 149,
+          "reasoning_sha256": "3e519286e5a364c0bd73b19d918d6128f5b4c365a06a61cfe99d950a9cc9482f",
+          "response_tail_seconds": 0.030738,
+          "run": 2,
+          "stream_done_marker": true,
+          "stream_sha256": "48638e714dab12716c3a7ebb3c910b3e4e2cdd96390660baeca1d9c942a22bcb",
+          "time_to_first_visible_seconds": 0.663458,
+          "time_to_last_output_seconds": 4.397085,
+          "ttft_seconds": 0.19611,
+          "wall_seconds": 4.427823
+        },
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 459,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 2.951644,
+          "decode_tokens_per_second": 155.168,
+          "finish_reason": "stop",
+          "measured_sse_events": 457,
+          "output": "[{\"index\":1,\"square\":1},{\"index\":2,\"square\":4},{\"index\":3,\"square\":9},{\"index\":4,\"square\":16},{\"index\":5,\"square\":25},{\"index\":6,\"square\":36},{\"index\":7,\"square\":49},{\"index\":8,\"square\":64},{\"index\":9,\"square\":81},{\"index\":10,\"square\":100},{\"index\":11,\"square\":121},{\"index\":12,\"square\":144},{\"index\":13,\"square\":169},{\"index\":14,\"square\":196},{\"index\":15,\"square\":225},{\"index\":16,\"square\":256},{\"index\":17,\"square\":289},{\"index\":18,\"square\":324},{\"index\":19,\"square\":361},{\"index\":20,\"square\":400},{\"index\":21,\"square\":441},{\"index\":22,\"square\":484},{\"index\":23,\"square\":529},{\"index\":24,\"square\":576},{\"index\":25,\"square\":625},{\"index\":26,\"square\":676},{\"index\":27,\"square\":729},{\"index\":28,\"square\":784},{\"index\":29,\"square\":841},{\"index\":30,\"square\":900},{\"index\":31,\"square\":961},{\"index\":32,\"square\":1024},{\"index\":33,\"square\":1089},{\"index\":34,\"square\":1156},{\"index\":35,\"square\":1225},{\"index\":36,\"square\":1296},{\"index\":37,\"square\":1369},{\"index\":38,\"square\":1444},{\"index\":39,\"square\":1521},{\"index\":40,\"square\":1600},{\"index\":41,\"square\":1681},{\"index\":42,\"square\":1764},{\"index\":43,\"square\":1849},{\"index\":44,\"square\":1936},{\"index\":45,\"square\":2025},{\"index\":46,\"square\":2116},{\"index\":47,\"square\":2209},{\"index\":48,\"square\":2304},{\"index\":49,\"square\":2401},{\"index\":50,\"square\":2500}]",
+          "output_characters": 1299,
+          "output_sha256": "654a5359e59bad57071f454922f88d55d393a17d6eec293ae79ea185c3cd7453",
+          "prompt_tokens": 127,
+          "reasoning_characters": 150,
+          "reasoning_sha256": "4d5368d236f2e61b1fca40ac2935f8497169003b8b24b7ea770e15b24d1abc7f",
+          "response_tail_seconds": 0.000111,
+          "run": 3,
+          "stream_done_marker": true,
+          "stream_sha256": "6e22560fa36ef49abea74f7bcddb069a5e7189b55118f82b79d7615edbaf9a6b",
+          "time_to_first_visible_seconds": 0.698914,
+          "time_to_last_output_seconds": 3.149931,
+          "ttft_seconds": 0.198287,
+          "wall_seconds": 3.150041
+        },
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 683,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 4.1954,
+          "decode_tokens_per_second": 162.559,
+          "finish_reason": "stop",
+          "measured_sse_events": 681,
+          "output": "[{\"index\":1,\"square\":1},{\"index\":2,\"square\":4},{\"index\":3,\"square\":9},{\"index\":4,\"square\":16},{\"index\":5,\"square\":25},{\"index\":6,\"square\":36},{\"index\":7,\"square\":49},{\"index\":8,\"square\":64},{\"index\":9,\"square\":81},{\"index\":10,\"square\":100},{\"index\":11,\"square\":121},{\"index\":12,\"square\":144},{\"index\":13,\"square\":169},{\"index\":14,\"square\":196},{\"index\":15,\"square\":225},{\"index\":16,\"square\":256},{\"index\":17,\"square\":289},{\"index\":18,\"square\":324},{\"index\":19,\"square\":361},{\"index\":20,\"square\":400},{\"index\":21,\"square\":441},{\"index\":22,\"square\":484},{\"index\":23,\"square\":529},{\"index\":24,\"square\":576},{\"index\":25,\"square\":625},{\"index\":26,\"square\":676},{\"index\":27,\"square\":729},{\"index\":28,\"square\":784},{\"index\":29,\"square\":841},{\"index\":30,\"square\":900},{\"index\":31,\"square\":961},{\"index\":32,\"square\":1024},{\"index\":33,\"square\":1089},{\"index\":34,\"square\":1156},{\"index\":35,\"square\":1225},{\"index\":36,\"square\":1296},{\"index\":37,\"square\":1369},{\"index\":38,\"square\":1444},{\"index\":39,\"square\":1521},{\"index\":40,\"square\":1600},{\"index\":41,\"square\":1681},{\"index\":42,\"square\":1764},{\"index\":43,\"square\":1849},{\"index\":44,\"square\":1936},{\"index\":45,\"square\":2025},{\"index\":46,\"square\":2116},{\"index\":47,\"square\":2209},{\"index\":48,\"square\":2304},{\"index\":49,\"square\":2401},{\"index\":50,\"square\":2500}]",
+          "output_characters": 1299,
+          "output_sha256": "654a5359e59bad57071f454922f88d55d393a17d6eec293ae79ea185c3cd7453",
+          "prompt_tokens": 126,
+          "reasoning_characters": 530,
+          "reasoning_sha256": "fc9747a2feab9a1858e0f7c313d44b3fa1a91b13df8452c54e605cc1f11b54d1",
+          "response_tail_seconds": 0.000134,
+          "run": 4,
+          "stream_done_marker": true,
+          "stream_sha256": "2865856f36bdc4d0350ba6c2e3b5b0f77990ca8d1d51a3e95c17e53576cbad2f",
+          "time_to_first_visible_seconds": 1.931901,
+          "time_to_last_output_seconds": 4.39098,
+          "ttft_seconds": 0.19558,
+          "wall_seconds": 4.391113
+        },
+        {
+          "cached_prompt_tokens": 48,
+          "completion_tokens": 680,
+          "completion_validation": {
+            "valid": true
+          },
+          "decode_seconds": 4.159357,
+          "decode_tokens_per_second": 163.246,
+          "finish_reason": "stop",
+          "measured_sse_events": 678,
+          "output": "[{\"index\":1,\"square\":1},{\"index\":2,\"square\":4},{\"index\":3,\"square\":9},{\"index\":4,\"square\":16},{\"index\":5,\"square\":25},{\"index\":6,\"square\":36},{\"index\":7,\"square\":49},{\"index\":8,\"square\":64},{\"index\":9,\"square\":81},{\"index\":10,\"square\":100},{\"index\":11,\"square\":121},{\"index\":12,\"square\":144},{\"index\":13,\"square\":169},{\"index\":14,\"square\":196},{\"index\":15,\"square\":225},{\"index\":16,\"square\":256},{\"index\":17,\"square\":289},{\"index\":18,\"square\":324},{\"index\":19,\"square\":361},{\"index\":20,\"square\":400},{\"index\":21,\"square\":441},{\"index\":22,\"square\":484},{\"index\":23,\"square\":529},{\"index\":24,\"square\":576},{\"index\":25,\"square\":625},{\"index\":26,\"square\":676},{\"index\":27,\"square\":729},{\"index\":28,\"square\":784},{\"index\":29,\"square\":841},{\"index\":30,\"square\":900},{\"index\":31,\"square\":961},{\"index\":32,\"square\":1024},{\"index\":33,\"square\":1089},{\"index\":34,\"square\":1156},{\"index\":35,\"square\":1225},{\"index\":36,\"square\":1296},{\"index\":37,\"square\":1369},{\"index\":38,\"square\":1444},{\"index\":39,\"square\":1521},{\"index\":40,\"square\":1600},{\"index\":41,\"square\":1681},{\"index\":42,\"square\":1764},{\"index\":43,\"square\":1849},{\"index\":44,\"square\":1936},{\"index\":45,\"square\":2025},{\"index\":46,\"square\":2116},{\"index\":47,\"square\":2209},{\"index\":48,\"square\":2304},{\"index\":49,\"square\":2401},{\"index\":50,\"square\":2500}]",
+          "output_characters": 1299,
+          "output_sha256": "654a5359e59bad57071f454922f88d55d393a17d6eec293ae79ea185c3cd7453",
+          "prompt_tokens": 122,
+          "reasoning_characters": 507,
+          "reasoning_sha256": "4e6515a2d6d7970b8d3d7cc2d5c35fe22ea111056727a184b1b2a3ddbbbb4489",
+          "response_tail_seconds": 0.00014,
+          "run": 5,
+          "stream_done_marker": true,
+          "stream_sha256": "2b05c0a01dc5fa59f8e95879473f5646d071c965b7e2bf0afe06c75c3a150ab2",
+          "time_to_first_visible_seconds": 1.911274,
+          "time_to_last_output_seconds": 4.355946,
+          "ttft_seconds": 0.196589,
+          "wall_seconds": 4.356085
+        }
+      ],
+      "time_to_last_output_seconds": {
+        "maximum": 4.557,
+        "median": 4.391,
+        "minimum": 3.15,
+        "p90": 4.557
+      },
+      "ttft_seconds": {
+        "maximum": 0.198,
+        "median": 0.197,
+        "minimum": 0.196,
+        "p90": 0.198
+      },
+      "wall_seconds": {
+        "maximum": 4.557,
+        "median": 4.391,
+        "minimum": 3.15,
+        "p90": 4.557
+      }
+    }
+  },
+  "protocol": {
+    "prompts_sha256": "0c3ac4015813af6a1b967659bd2289990fde895a5e43ae065b894d1e1f909ecb",
+    "prompts_version": "1.0.0",
+    "repository_dirty": false,
+    "repository_revision": "946394fa53db83a6865f6e3ae56594e1c299fb2a",
+    "repository_source": "git-worktree",
+    "repository_source_sha256": "f5503bd3fe66d96d42992fedb6cf0b47f1e7ba560359d455a6e8fc1c471261d7",
+    "version": "1.3.0"
+  },
+  "run": {
+    "appliance": {
+      "competing_traffic": "none",
+      "context_limit": 1048576,
+      "hardware": "4x NVIDIA DGX Spark (GB10, 128 GB each, sparkgov dynamic boost, 2 GiB display-carveout/node)",
+      "kv_cache_dtype": "Native FP4 compressed KV + MXFP4 indexer + FP8 window + Marconi exact prefix cache",
+      "model": "DeepSeek-V4.1-Flash",
+      "model_revision": "1214 (8108c1f477ea)",
+      "quantisation": "1214 Native FP8+MXFP4 (as shipped, lossless 1-bit compact L3 scales)",
+      "serving_engine": "SparkSeek v0.7.0 (Enntity/atlas CUDA 13.5, pure built-in defaults)",
+      "topology": "TP=4 switchless dual-rail 200 Gb/s ConnectX-7 RoCE v2 closed ring"
+    },
+    "comparison_id": "sparkmodelbench-v1",
+    "finished_at": "2026-12-23T21:43:27.324325+00:00",
+    "label": "decode",
+    "model": "sparkseek",
+    "platform": "Linux-7.0.0-1027-nvidia-aarch64-with-glibc2.39",
+    "python": "3.12.3",
+    "rigmark_release_check": {
+      "ahead_by": 6,
+      "behind_by": 0,
+      "dirty": false,
+      "prerelease": true,
+      "release_url": "https://github.com/alexellis/rigmark/releases/tag/v0.0.4",
+      "revision": "946394fa53db83a6865f6e3ae56594e1c299fb2a",
+      "status": "ahead",
+      "tag": "v0.0.4"
+    },
+    "started_at": "2026-12-23T21:37:41.395604+00:00"
+  },
+  "schema": 1,
+  "settings": {
+    "concurrency": [],
+    "concurrency_runs": 3,
+    "concurrency_tokens": 256,
+    "concurrency_workload": "code",
+    "decode_tokens": 8192,
+    "extra_body": {
+      "reasoning_effort": "low"
+    },
+    "prefill_cache_isolation": "random-salt-per-pair",
+    "prefill_depths": [],
+    "prefill_runs": 3,
+    "runs": 5,
+    "seed": 20260905,
+    "temperature": 0.0,
+    "top_p": 1.0
+  }
+}

@@ -4,37 +4,52 @@
 SparkSeek serves DeepSeek-V4.1-Flash-1214 with
 [Atlas](https://github.com/Enntity/atlas), like SparkGLM and SparkQwen. This
 page records what Atlas already has, what V4.1 needs that it does not, and the
-order the work lands in. Status as of 2026-12-20 (`v0.6.5`): the pinned engine
-(`install/atlas-source.json`, commit `57d1103db`, branch
-`upstream/deepseek-v41-flash-1214`,
-[Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529)) loads
-DeepSeek's 1214 release lossless as published and serves it on **both three and
-four Sparks**:
+order the work lands in. Status as of 2026-12-23 (`v0.7.0`): the pinned engine
+(`install/atlas-source.json`, commit `d6f367672`, tree `4d85be4a8ba9`, branch
+`upstream/deepseek-v41-flash-1214`, built on SM121 CUDA 13.5) loads DeepSeek's
+1214 release lossless as published with pure built-in defaults (`--drafts 15`,
+zero env overrides) and serves it on **both three and four Sparks**:
 - **4 Sparks (TP=4 closed RDMA ring)**: 32,768-row CED prefill (`8,192` /
   `12,288` / `16,384` / `32,768`), HOST_NUMA RDMA ring + pairwise ReduceScatter,
   CQSP-64 encoder prefill, SM121 native MXFP4 fused prefill indexer, GPU-planned
-  96×192 W1W3 + L2-banded 128×256 W2 prefill MoE, graphed stop-on-arrival L2
-  weight prefetch, 40-CTA 1-wave vectorized fused HC, 2M+ live KV tokens, up to
-  14.4K tok/s cold prefill and 893.4K tok/s warm Marconi replay at 262K.
+  96×192 W1W3 + 4-band `PM_BAND_M=8320` 1-pass `w2_direct_nt5` + `sh_w2_data pm_cp16`
+  L2-banded prefill MoE, dense L1 `nc256` L2 prefetch and balanced PDL
+  scheduling, lossless MXFP6 draft LM head, `C=2..4` per-sequence gate +
+  `C=5..8` D-Cut (`ratio=0.25`, `min_seqs=5`, `1:15,2:5,4:3,8:5,16:3` ladder),
+  `16K` C4 decode-share, calibrated TP=4 verify cost (`18.5,1.35,1.7,2.8` /
+  `18.5,1.35`), graphed stop-on-arrival L2 weight prefetch, 40-CTA 1-wave
+  vectorized fused HC, `9.08M` live KV tokens (`567,392` blocks), `12/12`
+  perfect RigMark Quality, up to `16.4K` tok/s cold prefill and `3.43M` tok/s
+  warm Marconi replay (`0.008–0.137 s`).
 - **3 Sparks (TP=3 switchless RDMA chain or K3 triangle ring)**: 32,768-row CED
   prefill aligned to `held.total * 16` (`32,784` rows keeping `Layer::owned()`,
   CQSP-64, and pipelined AllGather/ReduceScatter active), zero-forward 3-rank
   chain ReduceScatter (`oneshot_rs3_chain`) + AllToAll, lossless uneven sharding
-  (`16/24/24` attention heads, `K=768` L2-banded MoE with reversible 1-bit
-  compact L3 expert scales `135.0 -> 23.1 MiB/layer` and 3-stage async `pm_cp4`
-  prefill prefetch, uncompacted `mtp.*` draft scales, `43008/43136/43136` 0-ULP
-  BF16-certified `HeadPick` and Markov draft head), bit-exact Token-Owner Engram
-  prefill (`24×` less RDMA, `max_abs=0.0000` on Layer 1) + column-split decode
-  with 262K-slot NVMe row cache, 256-slot Marconi prefill-only tail+branch
-  prefix cache (1.5 GiB bounded host aux + 16 GiB O_DIRECT NVMe spill tier +
-  cached-chunk fast-skip), speculative thinking (`ATLAS_MTP_SPEC_THINK=1`)
-  and strict-grammar decode (`ATLAS_STRICT_SPEC=1`), GPU-argmax `<think>` fast
-  path preserved under the 5-repeat think-loop watchdog, `2,042 MiB/node`
-  `DISPLAY_FRM` display carveout NVML accounting, native FP4 compressed KV +
-  MXFP4 indexer storage, stream-synchronized LRU piecewise CUDA graph caches
-  (`512`/`1024`), calibrated TP=3 DSpark tree speculation (`24.0,4.2,3.6,6.0`,
-  `dcut=0.75`, `1:7,2:7,4:5,8:5,16:2` ladder), `6144` C4 decode-share chunk,
-  and glibc allocator tuning (`mallopt` + `malloc_trim`).
+  (`16/24/24` attention heads, `K=768` 4-band `PM_BAND_M=8320` 1-pass
+  `w2_direct_nt5` + `sh_w2_data pm_cp16` L2-banded MoE with reversible 1-bit
+  compact L3 expert scales `135.0 -> 23.1 MiB/layer`, uncompacted `mtp.*` draft
+  scales, lossless MXFP6 draft LM head, `43008/43136/43136` 0-ULP BF16-certified
+  `HeadPick` and Markov draft head), bit-exact Token-Owner Engram prefill
+  (`24×` less RDMA, `max_abs=0.0000` on Layer 1) + column-split decode with
+  262K-slot NVMe row cache, 256-slot Marconi prefill-only tail+branch prefix
+  cache (1.5 GiB bounded host aux + 16 GiB O_DIRECT NVMe spill tier +
+  cached-chunk fast-skip + exact-hit direct resume), speculative thinking
+  (`ATLAS_MTP_SPEC_THINK=1`) and strict-grammar decode (`ATLAS_STRICT_SPEC=1`),
+  GPU-argmax `<think>` fast path preserved under the 5-repeat think-loop
+  watchdog, `2,042 MiB/node` `DISPLAY_FRM` display carveout NVML accounting,
+  native FP4 compressed KV + MXFP4 indexer storage (`3.91M` live KV tokens),
+  stream-synchronized LRU piecewise CUDA graph caches (`512`/`1024`),
+  calibrated TP=3 DSpark tree speculation (`24.0,1.8,2.2,3.8` / `24.0,1.8`,
+  `C=2..4` per-seq gate + `C=5..8` D-Cut `0.25` with `min_seqs=5`,
+  `1:15,2:5,4:3,8:5,16:3` ladder), `16K` C4 decode-share chunk, and glibc
+  allocator tuning (`mallopt` + `malloc_trim`).
+
+Attribution: built independently in `Enntity/atlas` (AGPL-3.0-only), informed
+by DeepSeek's reference implementation (MIT), D-Cut (`arXiv:2607.14647`),
+`knapcio/ds41-fast`, `christopherowen/spark-ds41f`,
+`NVIDIA/hyperflare-inference`, `ALDRISE Engine DSV41`, `Bonelli Systems Pico`,
+Alex Ellis / OpenFaaS Ltd (`RigMark` & `RigMark Quality`), and
+`Enntity/sparkgov`.
 
 Both cluster sizes share fused SM121 `mxf8f6f4` L1/L3 decode and wide MoE
 kernels (`17 <= M <= 128`), 1-launch multi-sequence batched sparse attention,

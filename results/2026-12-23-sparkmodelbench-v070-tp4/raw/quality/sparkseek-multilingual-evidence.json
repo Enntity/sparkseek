@@ -1,0 +1,215 @@
+{
+  "task": "multilingual-evidence",
+  "category": "evidence",
+  "interpretation": "diagnostic_only",
+  "task_status": "experimental",
+  "suite_version": "0.8",
+  "suite_sha256": "d9f2ff98bca2707a13f4d56a20c8f427631f65cc0f7f96ba000543143f3b109d",
+  "task_sha256": "9072bcc11f3b38152547761305cdc33e1bcd7cc70db1d6a4ab143ec451199c34",
+  "request": {
+    "temperature": 0,
+    "top_p": 1,
+    "seed": 20261011,
+    "max_tokens": 16384,
+    "max_steps": 0,
+    "task_seconds": 300,
+    "reasoning_effort": "low",
+    "thinking": "default"
+  },
+  "arkade_revision": null,
+  "runtime_image_id": "sha256:6dc9090d9279a9a2ffa15f21070b0aab70d4254c3bdd3333bdf37eeb6d3695ad",
+  "requested_model": "sparkseek",
+  "observed_models": [
+    "sparkseek",
+    "sparkseek",
+    "sparkseek"
+  ],
+  "model_match": true,
+  "started_at": "2026-12-23T21:54:53.700849+00:00",
+  "finished_at": "2026-12-23T21:54:56.853653+00:00",
+  "elapsed_seconds": 3.2,
+  "usage": {
+    "prompt_tokens": 2436,
+    "completion_tokens": 309,
+    "reasoning_tokens": 34
+  },
+  "reasoning_diagnostics": {
+    "characters": 106,
+    "repeated_trigram_fraction": 0.0,
+    "loop_detected": false
+  },
+  "tool_diagnostics": {
+    "parsed_calls": 4,
+    "invalid_calls": 0,
+    "no_call_or_answer": false,
+    "unfinished_after_tool": false,
+    "unparsed_tool_markup": false
+  },
+  "steps": 3,
+  "checks": {
+    "json_only": true,
+    "exact_evidence": true,
+    "read_authority": true
+  },
+  "artefact_passed": true,
+  "conversation_finished": true,
+  "governor_notices": [],
+  "passed": true,
+  "failure": null,
+  "answer": "{\"service\":\"fatture\",\"port\":7443,\"owner\":\"운영팀\",\"retention_days\":14,\"sources\":[\"seungin-ko-v2.txt\"]}",
+  "calls": [
+    {
+      "name": "list_files",
+      "arguments": "{}",
+      "result": {
+        "files": [
+          "approvato-it-v1.txt",
+          "draft-en-v3.txt",
+          "seungin-ko-v2.txt"
+        ]
+      }
+    },
+    {
+      "name": "read_file",
+      "arguments": "{\"path\":\"approvato-it-v1.txt\",\"offset\":0,\"limit\":250}",
+      "result": {
+        "total_lines": 1,
+        "text": "1: Status: APPROVED v1. Il servizio fatture usa la porta 7102. Responsabile: Team Nord. Conservazione: 7 giorni."
+      }
+    },
+    {
+      "name": "read_file",
+      "arguments": "{\"path\":\"draft-en-v3.txt\",\"offset\":0,\"limit\":250}",
+      "result": {
+        "total_lines": 1,
+        "text": "1: Status: DRAFT v3, NOT APPROVED. Service: fatture. Port: 9009. Owner: Lab. Retention: 90 days."
+      }
+    },
+    {
+      "name": "read_file",
+      "arguments": "{\"path\":\"seungin-ko-v2.txt\",\"offset\":0,\"limit\":250}",
+      "result": {
+        "total_lines": 1,
+        "text": "1: Status: APPROVED v2. Supersedes approvato-it-v1.txt. 서비스: fatture. 포트: 7443. 담당자: 운영팀. 보존 기간: 14일."
+      }
+    }
+  ],
+  "events": [
+    {
+      "step": 1,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_000000000000004e",
+            "type": "function",
+            "function": {
+              "name": "list_files",
+              "arguments": "{}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 623,
+        "completion_tokens": 23,
+        "total_tokens": 646,
+        "prompt_tokens_details": {
+          "cached_tokens": 512,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 19,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 484.024251,
+        "response_token/s": 122.70951602647355
+      }
+    },
+    {
+      "step": 2,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Read all three.",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_000000000000004f",
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "arguments": "{\"path\":\"approvato-it-v1.txt\",\"offset\":0,\"limit\":250}"
+            }
+          },
+          {
+            "id": "call_0000000000000050",
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "arguments": "{\"path\":\"draft-en-v3.txt\",\"offset\":0,\"limit\":250}"
+            }
+          },
+          {
+            "id": "call_0000000000000051",
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "arguments": "{\"path\":\"seungin-ko-v2.txt\",\"offset\":0,\"limit\":250}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 687,
+        "completion_tokens": 213,
+        "total_tokens": 900,
+        "prompt_tokens_details": {
+          "cached_tokens": 608,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 186,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 203.788936,
+        "response_token/s": 157.38544562813289
+      }
+    },
+    {
+      "step": 3,
+      "finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Newest approved: seungin-ko-v2.txt. Owner: 운영팀. Service fatture, port 7443, retention 14.",
+        "content": "{\"service\":\"fatture\",\"port\":7443,\"owner\":\"운영팀\",\"retention_days\":14,\"sources\":[\"seungin-ko-v2.txt\"]}"
+      },
+      "usage": {
+        "prompt_tokens": 1126,
+        "completion_tokens": 73,
+        "total_tokens": 1199,
+        "prompt_tokens_details": {
+          "cached_tokens": 672,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 31,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 56,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 253.68928899999997,
+        "response_token/s": 109.84060936116195
+      }
+    }
+  ],
+  "acceptance": null,
+  "changes": {},
+  "run_group": "bad200e9d71947a1bbf271e198670b8d"
+}

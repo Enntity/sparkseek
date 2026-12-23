@@ -10,61 +10,65 @@ of [SparkGLM](https://github.com/Enntity/sparkglm) and
 a pinned engine, weights loaded as published unless an option says otherwise,
 and receipts for every claim.
 
-**Status: v0.6.5 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
+**Status: v0.7.0 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
 3 Sparks (TP=3, switchless RDMA chain or K3 triangle ring, `#2` on
-SparkModelBench TP=3 at `83.9 / 100` SparkIndex under `sparkgov v0.1.3`,
-stream-synced LRU piecewise CUDA graphs at `512`/`1024`, GPU-argmax `<think>`
-fast path under the 5-repeat think-loop watchdog, 256-slot / 1.5 GiB RAM +
-16 GiB O_DIRECT NVMe Marconi prefill-only prefix caching with cached-chunk
-fast-skip, 262K-row Engram cache, native sampling presets with 90% reply
-reserve, and `start.sh` support for `sparkgov.service` or
-`gpu-clock-cap.service`) and 4 Sparks (TP=4, closed RDMA ring) from the same
-image and config.** Set `WORKER` in `.env` to two hosts for 3 Sparks or three
-hosts for 4 Sparks and run `./start.sh` — cluster size, topology, and per-size
-defaults are selected automatically.
+SparkModelBench Protocol-4 TP=3 at `82.6 / 100` SparkIndex, `+1.4` over
+`v0.6.5` / `spark-ds41f` / `flare-v075`, `#1` among zero-conversion as-shipped
+engines) and 4 Sparks (TP=4, closed RDMA ring, `91.7 / 100` SparkIndex with
+`12/12` perfect RigMark Quality, `+5.4` over `v0.5.0`, ahead of `spark-ds41f`,
+`aldrise-v2`, and `flare-v075`) from the same CUDA 13.5 SM121 image and pure
+built-in defaults (`--drafts 15`, zero env overrides).** Set `WORKER` in `.env`
+to two hosts for 3 Sparks or three hosts for 4 Sparks and run `./start.sh` —
+cluster size, topology, and per-size defaults are selected automatically.
 
-`./start.sh` prepares the pinned engine (`57d1103db`,
-[Atlas-Inf/atlas#529](https://github.com/Atlas-Inf/atlas/pull/529)) and serves
-the full unmodified 1214 release with 1M-token context window (multi-million
-live KV tokens on 3 Sparks via native FP4 compressed KV + MXFP4 indexer storage,
-reversible lossless 1-bit compact L3 expert scales, and `2,042 MiB/node`
-`DISPLAY_FRM` display carveout reclamation; `2M+` on 4 Sparks), Marconi
-prefill-only tail+branch prefix caching with cached-chunk fast-skip and 16 GiB
-O_DIRECT NVMe spill (`0.10–0.11 s` replay at 8K–32K, `0.20 s` at 262K),
-32K-aligned CQSP-64 encoder prefill, SM121 MXFP4 fused prefill indexer, 3-stage
-async compact-scale prefill MoE, bit-exact TP=3 Token-Owner Engram prefill,
-SM121 L1/L3 decode and wide MoE kernels, zero-forward 3-rank RDMA chain
-ReduceScatter + AllToAll, shipped 3L DSpark Markov tree drafting (`--drafts 7`)
-with 0-ULP BF16-certified `HeadPick`, LRU-managed piecewise single- and
-multi-sequence CUDA graphs up to 16 concurrent sequences, native multi-image
-ViT vision on rank 0, DSML tool calling (`65K` output cap), and adaptive copy
-speculation.
+`./start.sh` prepares the pinned engine (`d6f367672`,
+[Enntity/atlas](https://github.com/Enntity/atlas/tree/d6f367672), built on
+CUDA 13.5 SM121) and serves the full unmodified 1214 release with 1M-token
+context window (`3.91M` live KV tokens on 3 Sparks and `9.08M` live KV tokens
+on 4 Sparks via native FP4 compressed KV + MXFP4 indexer storage, reversible
+lossless 1-bit compact L3 expert scales, and `2,042 MiB/node` `DISPLAY_FRM`
+display carveout reclamation), Marconi prefill-only tail+branch prefix caching
+with cached-chunk fast-skip, exact-hit direct resume, and 16 GiB O_DIRECT NVMe
+spill (`0.007–0.229 s` replay at 8K–262K on 3×, `0.008–0.137 s` on 4×),
+32K-aligned CQSP-64 encoder prefill, SM121 MXFP4 fused prefill indexer,
+4-band `PM_BAND_M=8320` 1-pass `w2_direct_nt5` + `sh_w2_data pm_cp16`
+L2-banded prefill MoE, dense L1 `nc256` L2 prefetch and balanced PDL
+scheduling, bit-exact TP=3 Token-Owner Engram prefill, SM121 L1/L3 decode and
+wide MoE kernels, zero-forward 3-rank RDMA chain ReduceScatter + AllToAll,
+shipped 3L DSpark Markov tree drafting (`--drafts 15`) with lossless MXFP6
+draft LM head, `C=2..4` per-sequence gate + `C=5..8` D-Cut (`ratio=0.25`,
+`min_seqs=5`), `16K` C4 decode-share, 0-ULP BF16-certified `HeadPick`,
+LRU-managed piecewise single- and multi-sequence CUDA graphs up to 16
+concurrent sequences, native multi-image ViT vision on rank 0, DSML tool
+calling (`65K` output cap), and adaptive copy speculation.
 
 ![SparkSeek v0.6.0 — 4x Ring vs 3x Chain on SparkModelBench](docs/sparkseek-v060-tp3-launch.png)
 
 Measured on the full 7-lane non-portable
-[SparkModelBench](https://github.com/Enntity/sparkmodelbench) suite at
-`--effort low` (lossless native weights, 1M context, zero sampling clamp, zero
-harness errors; 4× with static `2,200 MHz` cap, 3× `v0.6.5` under
-[sparkgov](https://github.com/Enntity/sparkgov) `v0.1.3` dynamic boost):
+[SparkModelBench](https://github.com/Enntity/sparkmodelbench) Protocol-4 suite
+at `--effort low` (lossless native weights as published, 1M context, pure
+built-in defaults `--drafts 15`, zero sampling clamp, zero harness errors,
+governed by [sparkgov](https://github.com/Enntity/sparkgov) dynamic boost):
 
-| Metric | 4× DGX Spark Ring ([receipt](results/2026-12-17-sparkmodelbench-v050-tp4/RESULT.md)) | 3× DGX Spark Chain `v0.6.5` ([receipt](results/2026-12-20-sparkmodelbench-v065-tp3/RESULT.md)) | 3× / 4× |
+| Metric | 4× DGX Spark Ring `v0.7.0` ([receipt](results/2026-12-23-sparkmodelbench-v070-tp4/RESULT.md)) | 3× DGX Spark Chain `v0.7.0` ([receipt](results/2026-12-23-sparkmodelbench-v070-tp3/RESULT.md)) | 3× / 4× |
 |---|---:|---:|---:|
-| **SparkIndex** (native, 0 lossy flags) | **91.4 / 100** | **83.9 / 100** (`#2` TP=3, `+0.4` vs `v0.6.0`) | **91.8%** |
-| **Decode · Code / Prose / Structured** (15/15 gates) | **117.81 / 75.47 / 161.12 tok/s** | **92.95 / 60.97 / 126.08 tok/s** | **78.3%–80.8%** |
-| **Cold Prefill · 8K / 32K / 64K / 131K / 262K** | **10.5K / 13.9K / 14.4K / 14.4K / 14.2K** | **8.7K / 11.8K / 12.0K / 12.0K / 11.7K** | **82.5%–84.6%** |
-| **Warm Marconi Replay · 8K–262K** (100% cached) | **0.08–0.29 s** (98K–893K tok/s) | **0.10–0.20 s** (`79.7K–1.28M tok/s`) | full `6.0/6.0` pts |
-| **Concurrency · C1 / C2 / C4 / C8** (agg tok/s) | **82.4 / 132.6 / 185.1 / 260.7** | **67.3 / 100.7 / 144.6 / 205.2** | **75.9%–81.6%** |
-| **Staggered C4** (4× 15.5K wall) | **17.15 s** (0.58 s gap) | **21.54 s** (`0.70–0.72 s` gap) | **79.6%** |
-| **RigMark Quality** | **10 / 12** | **10 / 12** (all 4 coding suites) | **100%** |
-| **2-Hop Needles** (16K–131K) | **24 / 24** (66.17 s) | **24 / 24** (`79.27 s`) | **100%** |
-| **Prompt NLL** (short / 32K / overall) | **1.29915 / 0.55530 / 0.87374** (0 NaN) | **1.29535 / 0.55606 / 0.87255** (0 NaN) | exact parity |
+| **SparkIndex** (Protocol 4, native, 0 lossy flags) | **91.7 / 100** (`+5.4` vs `v0.5.0`) | **82.6 / 100** (`#2` TP=3, `+1.4` vs `v0.6.5`) | **90.1%** |
+| **Decode · Code / Prose / Structured** (15/15 gates) | **122.79 / 79.30 / 162.56 tok/s** | **93.09 / 60.49 / 126.56 tok/s** | **75.8%–77.9%** |
+| **Cold Prefill · 8K / 32K / 64K / 131K / 262K** | **12.8K / 15.9K / 16.4K / 16.3K / 16.0K** | **10.3K / 12.5K / 12.4K / 12.6K / 12.6K** | **75.9%–80.1%** |
+| **Warm Marconi Replay · 8K–262K** (100% cached) | **0.008–0.137 s** (`1.09M–3.43M tok/s`) | **0.007–0.229 s** (`1.12M–3.87M tok/s`) | full `6.0/6.0` pts |
+| **Concurrency · C1 / C2 / C4 / C8** (agg tok/s) | **93.0 / 137.9 / 189.0 / 255.7** | **69.4 / 101.9 / 143.0 / 199.0** | **73.9%–77.8%** |
+| **Staggered C4** (4× 15.5K wall) | **15.81 s** (`1.15–1.17 s` gap) | **19.39 s** (`1.45–1.46 s` gap) | **81.5%** |
+| **RigMark Quality** (Protocol 4) | **12 / 12 (perfect)** | **11 / 12** (all 4 coding suites) | — |
+| **2-Hop Needles** (16K–131K) | **24 / 24** (`55.22 s`) | **24 / 24** (`83.66 s`) | **100%** |
+| **Prompt NLL** (short / 32K / overall) | **1.29602 / 0.55511 / 0.87229** (0 NaN) | **1.29486 / 0.55390 / 0.87111** (0 NaN) | exact parity |
 
 Published SparkModelBench runs:
-`deepseek-v41-flash-1214-sparkseek-atlas-fbcf7d9d0-tp4` (4×) and
-`deepseek-v41-flash-1214-sparkseek-v065-tp3` (3×). Prior receipts:
+`deepseek-v41-flash-1214-sparkseek-v070-tp4` (4×) and
+`deepseek-v41-flash-1214-sparkseek-v070-tp3` (3×). Prior receipts:
+[2026-12-20 (`0.6.5` 3×)](results/2026-12-20-sparkmodelbench-v065-tp3/RESULT.md),
 [2026-12-19 (`0.6.0` 3×)](results/2026-12-19-sparkmodelbench-v060-tp3/RESULT.md),
 [2026-12-18 (`0.5.0` 3×)](results/2026-12-18-sparkmodelbench-v050-tp3/RESULT.md),
+[2026-12-17 (`0.5.0` 4×)](results/2026-12-17-sparkmodelbench-v050-tp4/RESULT.md),
 [2026-12-15 (`0.4.0`)](results/2026-12-15-sparkmodelbench-v040/RESULT.md),
 [2026-12-15 (`0.3.0`)](results/2026-12-15-four-sparks-1214/RESULT.md),
 [2026-12-14 (`0.2.0`)](results/2026-12-14-four-sparks-1214/RESULT.md),
@@ -143,7 +147,7 @@ Each is a `start.sh` option and a line in `.env`; the command line wins.
 | Option | `.env` | Default | |
 |---|---|---|---|
 | `--sparks N` | `SPARKS` | inferred (3 or 4) | Sparks serving together: 3 or 4. Inferred from `WORKER` (2 workers = 3 Sparks, 3 workers = 4 Sparks) when omitted. |
-| `--drafts N` | `DRAFTS` | 7 | Tokens the release's draft head proposes each step (plus Markov tree speculation), 0 to 15. 0 turns the draft head off. |
+| `--drafts N` | `DRAFTS` | 15 | Tokens the release's draft head proposes each step (plus Markov tree speculation), 0 to 15. 0 turns the draft head off. |
 | `--prefill-rows N` | `PREFILL_ROWS` | 32768 | Rows a prefill pass runs together: `8192`, `12288`, `16384`, or `32768` on both 3 Sparks and 4 Sparks. |
 | `--context N` | `CONTEXT` | 1048576 | The longest sequence, prompt and reply, in tokens; at most the model's 1,048,576. |
 | `--port N` | `PORT` | 8894 | The API's port on rank 0. Rank R also listens on this port + R, on its own loopback. |
@@ -229,7 +233,7 @@ branch `upstream/deepseek-v41-flash-1214`, pinned in
 [`install/atlas-source.json`](install/atlas-source.json)
 ([docs/ENGINE.md](docs/ENGINE.md) has the engine's history).
 
-## Credits
+## Credits & Attribution
 
 `start.sh`, `fabric.py`, `gpu-clock-cap.sh` and the tooling in `install/` are
 adapted from [SparkGLM](https://github.com/Enntity/sparkglm) (AGPL-3.0-only);
@@ -238,6 +242,28 @@ the container flags in `install/start-node.sh` follow
 [`LICENSES/MIT-LLooM.txt`](LICENSES/MIT-LLooM.txt)).
 
 DeepSeek-V4.1-Flash and its reference implementation are DeepSeek's (MIT).
+SparkSeek `v0.7.0`'s independent clean-room implementations in
+[Enntity/atlas](https://github.com/Enntity/atlas) (AGPL-3.0-only) were also
+informed by:
+
+- **D-Cut** (`arXiv:2607.14647`): adaptive multi-sequence speculative batch
+  pruning (`mtp_dcut.rs`).
+- **[knapcio/ds41-fast](https://github.com/knapcio/ds41-fast)**: MXFP6 draft
+  LM head compression, 0-ULP certified MXFP4 target LM head screening research,
+  TP=3 uneven-head rebalancing analysis, L2-banded MoE prefill tiling ideas,
+  and CUDA 13.5 SM121 tuning.
+- **[christopherowen/spark-ds41f](https://github.com/christopherowen/spark-ds41f)**:
+  CUDA 13.5 SM121 runtime/toolchain upgrades and wide-M prefill routing
+  evaluation.
+- **NVIDIA/hyperflare-inference**, **ALDRISE Engine DSV41**, and **Bonelli
+  Systems Pico**: public DGX Spark GB10 DeepSeek-V4.1-Flash engineering
+  references and SparkModelBench comparator baselines.
+- **Alex Ellis / OpenFaaS Ltd**: [RigMark](https://github.com/alexellis/rigmark)
+  and [RigMark Quality](https://github.com/alexellis/rigmark-quality) benchmark
+  suites.
+- **[Enntity/sparkgov](https://github.com/Enntity/sparkgov)**: dynamic DGX
+  Spark GPU frequency and thermal governor.
+
 Capacity figures for other engines and the TP2 pack's quality are their
 authors': MiaAI-Lab's TensorFold recipe for four Sparks, bertholomus's EXL3
 packs and two-Spark TensorFold recipe, Mia-AiLab's EAQ packs, NVIDIA's NVFP4
