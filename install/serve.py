@@ -173,7 +173,13 @@ def options(environ):
     port = number(environ, 'SPARKSEEK_PORT', '--port')
     if not 1024 <= port <= 65535 - (sparks - 1):
         raise ValueError(f'--port must be 1024 to {65535 - (sparks - 1)}: rank R listens on the port + R')
-    return {'sparks': sparks, 'topology': topology, 'drafts': drafts,
+    slots = number(environ, 'SPARKSEEK_SLOTS', '--slots', default='16')
+    if slots not in (16, 32, 64):
+        raise ValueError('--slots must be 16, 32 or 64')
+    chunk = number(environ, 'SPARKSEEK_BUSY_CHUNK', '--busy-chunk', default='16384')
+    if chunk not in (4096, 8192, 16384):
+        raise ValueError('--busy-chunk must be 4096, 8192 or 16384')
+    return {'slots': slots, 'busy_chunk': chunk, 'sparks': sparks, 'topology': topology, 'drafts': drafts,
             'prefill_rows': rows, 'context': context, 'port': port}
 
 
@@ -233,6 +239,10 @@ def launch(environ):
     env.update(fabric_rails(environ, rank, sparks, topology))
     env.update(NCCL, NCCL_SOCKET_IFNAME=interface)
     env.update(MODEL, ATLAS_DSV41_ROWS=str(chosen['prefill_rows']))
+    # Change both: grace can otherwise admit an entire 16K turn despite a smaller cap.
+    slots = str(chosen['slots'])
+    chunk = str(chosen['busy_chunk'])
+    env.update(ATLAS_DECODE_SHARE_MAX_CHUNK=chunk, ATLAS_DECODE_SHARE_GRACE_TOKENS=chunk)
     ssm_tier_dir = environ.get('SPARKSEEK_SSM_TIER_DIR', '')
     if ssm_tier_dir:
         if not Path(ssm_tier_dir).is_absolute() or any(c in ssm_tier_dir for c in '\r\n\0'):
@@ -258,7 +268,7 @@ def launch(environ):
             '--rank', str(rank), '--world-size', str(sparks), '--ep-size', str(sparks), '--tp-size', '1',
             '--master-addr', master, '--master-port', master_port,
             '--max-seq-len', str(chosen['context']),
-            '--max-num-seqs', '16', '--max-batch-size', '16',
+            '--max-num-seqs', slots, '--max-batch-size', slots,
             '--max-prefill-tokens', str(chosen['prefill_rows'])]
     if sparks == 3:
         argv += ['--gpu-memory-utilization', '0.97']
@@ -270,7 +280,9 @@ def launch(environ):
     if chosen['drafts']:
         d = chosen['drafts']
         ladder = f'1:{d},2:{min(d, 5)},4:{min(d, 3)},8:{min(d, 5)},16:{min(d, 3)}'
-        env.update(DRAFT, ATLAS_MTP_K_LADDER=ladder)
+        if chosen['slots'] > 16:
+            ladder += f',{slots}:1'
+        env.update(DRAFT, ATLAS_MTP_K_LADDER=ladder, ATLAS_MTP_MAX_SEQS=slots)
         env.update(TP3_DRAFT if sparks == 3 else TP4_DRAFT)
         argv += ['--speculative', '--num-drafts', str(d)]
     return argv, env

@@ -83,6 +83,22 @@ class LaunchContract(unittest.TestCase):
                 'NCCL_NVLS_ENABLE': '0', 'NCCL_ALGO': 'Ring', 'NCCL_PROTO': 'Simple'})
             self.assertEqual(env['PATH'], '/usr/bin')
 
+    def test_interactive_controls_are_independent(self):
+        for width in ('16', '32', '64'):
+            for chunk in ('4096', '8192', '16384'):
+                argv, env = serve.launch(environment(SPARKSEEK_SLOTS=width, SPARKSEEK_BUSY_CHUNK=chunk))
+                for flag in ('--max-num-seqs', '--max-batch-size'):
+                    self.assertEqual(argv[argv.index(flag) + 1], width)
+                self.assertEqual(env['ATLAS_MTP_MAX_SEQS'], width)
+                if width != '16':
+                    self.assertTrue(env['ATLAS_MTP_K_LADDER'].endswith(f',{width}:1'))
+                self.assertEqual(env['ATLAS_DECODE_SHARE_MAX_CHUNK'], chunk)
+                self.assertEqual(env['ATLAS_DECODE_SHARE_GRACE_TOKENS'], chunk)
+                self.assertEqual(argv[argv.index('--max-prefill-tokens') + 1], '32768')
+        for bad in (dict(SPARKSEEK_SLOTS='33'), dict(SPARKSEEK_BUSY_CHUNK='16383')):
+            with self.assertRaises(ValueError):
+                serve.options(bad)
+
     def test_up_to_sixteen_concurrent_sequences(self):
         argv, _ = serve.launch(environment())
         self.assertEqual(argv[argv.index('--max-num-seqs') + 1], '16')
@@ -227,13 +243,13 @@ class LaunchContract(unittest.TestCase):
 class Options(unittest.TestCase):
     def test_defaults(self):
         self.assertEqual(serve.options({}), {'sparks': 4, 'topology': 'ring', 'drafts': 15,
-                                             'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
+                                             'slots': 16, 'busy_chunk': 16384, 'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
         self.assertEqual(serve.options({'SPARKSEEK_SPARKS': '3'}),
                          {'sparks': 3, 'topology': 'ring', 'drafts': 15,
-                          'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
+                          'slots': 16, 'busy_chunk': 16384, 'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
         self.assertEqual(serve.options({'SPARKSEEK_SPARKS': '3', 'SPARKSEEK_TOPOLOGY': 'chain'}),
                          {'sparks': 3, 'topology': 'chain', 'drafts': 15,
-                          'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
+                          'slots': 16, 'busy_chunk': 16384, 'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
         # An empty value is the default, as an unset one.
         self.assertEqual(serve.options({'SPARKSEEK_DRAFTS': ''})['drafts'], 15)
 

@@ -26,6 +26,13 @@ mkdir -p "${SPARKSEEK_BUILD_DIR:=$HOME/.cache/sparkseek}"
 context=$(mktemp -d "$SPARKSEEK_BUILD_DIR/build.XXXXXX")
 trap 'rm -rf "$context"' EXIT
 # A shallow fetch of the pinned commit; Git LFS media (demo assets) is not needed.
+# An unpublished candidate may be staged locally. The same commit and tree
+# checks apply to the archive from either source.
+if [[ -n ${SPARKSEEK_ATLAS_SOURCE:-} ]]; then
+  [[ $SPARKSEEK_ATLAS_SOURCE == /* && -d $SPARKSEEK_ATLAS_SOURCE ]] || {
+    echo 'SPARKSEEK_ATLAS_SOURCE must be an absolute local Git directory' >&2; exit 2; }
+  repo=$SPARKSEEK_ATLAS_SOURCE
+fi
 git init -q "$context/engine"
 GIT_LFS_SKIP_SMUDGE=1 git -C "$context/engine" fetch -q --depth 1 "$repo" "$commit"
 GIT_LFS_SKIP_SMUDGE=1 git -C "$context/engine" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD

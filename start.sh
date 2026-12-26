@@ -16,6 +16,8 @@
 # Options, each also a line in .env (.env.example):
 #   --sparks N          Sparks serving together: 3 or 4 (SPARKS; inferred from WORKER if unset)
 #   --drafts N          tokens the draft head proposes a step; 0 turns it off (DRAFTS; 15)
+#   --slots N           live sequence slots (16, 32 or 64; default 16)
+#   --busy-chunk N      tokens per prefill chunk during decode (4096, 8192 or 16384)
 #   --prefill-rows N    rows a prefill pass runs together (PREFILL_ROWS; 32768)
 #   --context N         the longest sequence, in tokens (CONTEXT; 1048576)
 #   --port N            the API's port on rank 0 (PORT; 8894)
@@ -24,17 +26,20 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 if [[ ${1:-} == --version ]]; then exec python3 install/serve.py --version; fi
-usage() { sed -n '6,20p' "$0" >&2; exit 2; }
+usage() { sed -n '6,22p' "$0" >&2; exit 2; }
 if [[ -f .env ]]; then set -a; . ./.env; set +a; fi
 SPARKS=${SPARKS:-} DRAFTS=${DRAFTS:-15} PREFILL_ROWS=${PREFILL_ROWS:-}
 CONTEXT=${CONTEXT:-1048576} PORT=${PORT:-8894}
+SLOTS=${SLOTS:-16} BUSY_CHUNK=${BUSY_CHUNK:-16384}
 words=()
 while (($#)); do
   case $1 in
-    --sparks | --drafts | --prefill-rows | --context | --port)
+    --sparks | --slots | --busy-chunk | --drafts | --prefill-rows | --context | --port)
       (($# >= 2)) || { echo "$1 needs a number" >&2; exit 2; }
       case $1 in
         --sparks) SPARKS=$2 ;;
+        --slots) SLOTS=$2 ;;
+        --busy-chunk) BUSY_CHUNK=$2 ;;
         --drafts) DRAFTS=$2 ;;
         --prefill-rows) PREFILL_ROWS=$2 ;;
         --context) CONTEXT=$2 ;;
@@ -64,7 +69,7 @@ fi
 
 # The image's own check of the options (install/serve.py), before anything starts.
 check_options() {
-  SPARKSEEK_SPARKS=$1 SPARKSEEK_DRAFTS=$DRAFTS SPARKSEEK_PREFILL_ROWS=$PREFILL_ROWS \
+  SPARKSEEK_SLOTS=$SLOTS SPARKSEEK_BUSY_CHUNK=$BUSY_CHUNK SPARKSEEK_SPARKS=$1 SPARKSEEK_DRAFTS=$DRAFTS SPARKSEEK_PREFILL_ROWS=$PREFILL_ROWS \
     SPARKSEEK_CONTEXT=$CONTEXT SPARKSEEK_PORT=$PORT python3 install/serve.py --check
 }
 check_options "$SPARKS" || exit 2
@@ -218,7 +223,7 @@ worker_logs() { on "$1" "docker logs ${*:2} \$(docker ps -aq --filter name=$NAME
 serve() {
   local common rank host kind iface leader left right args i
   common=(--checkpoint "$checkpoint" --image "$IMAGE" --sparks "$SPARKS" --drafts "$DRAFTS"
-          --prefill-rows "$PREFILL_ROWS" --context "$CONTEXT" --port "$PORT")
+          --slots "$SLOTS" --busy-chunk "$BUSY_CHUNK" --prefill-rows "$PREFILL_ROWS" --context "$CONTEXT" --port "$PORT")
   stop
   say "start $SPARKS ranks on ${workers[*]}, then rank 0 here (drafts $DRAFTS, prefill rows $PREFILL_ROWS, context $CONTEXT)"
   while read -r rank host kind iface leader left right; do

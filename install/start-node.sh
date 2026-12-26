@@ -29,6 +29,8 @@ usage: start-node.sh --rank 0-3 --leader-address IP --fabric-interface IFACE
   --topology         RDMA fabric topology: ring or chain (default ring; chain is 3 Sparks only)
   --drafts           tokens the release's draft head proposes a step (default 15);
                      0 turns it off; the same on every rank
+  --slots            live sequence slots (16, 32 or 64)
+  --busy-chunk       prefill chunk during active decoding (4096, 8192 or 16384)
   --prefill-rows     rows a prefill pass runs together (default 32768)
   --context          the longest sequence, in tokens (default 1048576)
   --port             rank 0's API port (default 8894); rank R listens on PORT + R
@@ -37,7 +39,7 @@ EOF
   exit 2
 }
 rank="" leader="" iface="" left_hca="" right_hca="" checkpoint="" image=""
-sparks=4 topology=ring drafts=15 rows="" context=1048576 port=8894
+slots=16 busy_chunk=16384 sparks=4 topology=ring drafts=15 rows="" context=1048576 port=8894
 cache="$HOME/.cache/atlas-cuda" name=""
 while [[ $# -gt 0 ]]; do
   [[ $# -ge 2 ]] || usage
@@ -51,6 +53,8 @@ while [[ $# -gt 0 ]]; do
     --image) image=$2 ;;
     --sparks) sparks=$2 ;;
     --topology) topology=$2 ;;
+    --slots) slots=$2 ;;
+    --busy-chunk) busy_chunk=$2 ;;
     --drafts) drafts=$2 ;;
     --prefill-rows) rows=$2 ;;
     --context) context=$2 ;;
@@ -68,8 +72,8 @@ if [[ -z $rows ]]; then
   rows=32768
 fi
 # The image checks their ranges (serve.py); here they only have to be numbers.
-for value in "$drafts" "$rows" "$context" "$port"; do
-  [[ $value =~ ^[0-9]{1,8}$ ]] || { echo "--drafts, --prefill-rows, --context and --port take whole numbers" >&2; exit 2; }
+for value in "$slots" "$busy_chunk" "$drafts" "$rows" "$context" "$port"; do
+  [[ $value =~ ^[0-9]{1,8}$ ]] || { echo "--slots, --busy-chunk, --drafts, --prefill-rows, --context and --port take whole numbers" >&2; exit 2; }
 done
 
 sysfs=${FABRIC_SYSFS:-/sys/class/infiniband}
@@ -150,6 +154,7 @@ docker run -d --name "$name" --restart no --network host --ipc host \
   -e FABRIC_INTERFACE="$iface" -e FABRIC_LEFT_HCA="$left_hca" -e FABRIC_RIGHT_HCA="$right_hca" \
   -e MODEL_PATH="$checkpoint" -e SERVED_MODEL_NAME=sparkseek \
   -e SPARKSEEK_SPARKS="$sparks" -e SPARKSEEK_TOPOLOGY="$topology" \
+  -e SPARKSEEK_SLOTS="$slots" -e SPARKSEEK_BUSY_CHUNK="$busy_chunk" \
   -e SPARKSEEK_DRAFTS="$drafts" -e SPARKSEEK_PREFILL_ROWS="$rows" \
   -e SPARKSEEK_CONTEXT="$context" -e SPARKSEEK_PORT="$port" \
   -e SPARKSEEK_SSM_TIER_DIR=/var/cache/sparkseek-ssm-tier \

@@ -64,18 +64,25 @@ RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=sh
       cat /tmp/atlas-config-check.log; \
       grep -E 'test result: ok. [1-9][0-9]* passed;' /tmp/atlas-config-check.log; \
     done
-# The V4.1 prompt encoding, tool-call parser, Engram token map, D-Cut planner, GPU-argmax think fast path, and GB10 defaults.
+# XGrammar UTF-8 structural tags and whitespace-capped tagged JSON schemas.
 RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=shared \
-    set -eu; for filter in deepseek_v41 engram_dsv41 dsv41_defaults mtp_dcut selection_think_tests; do \
+    LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda-13.5/lib64 \
+    cargo test --locked --release -j "$BUILD_JOBS" -p xgrammar --lib structural_tag \
+      > /tmp/atlas-xgrammar-check.log 2>&1 || { cat /tmp/atlas-xgrammar-check.log; exit 1; }; \
+    cat /tmp/atlas-xgrammar-check.log; \
+    grep -E 'test result: ok. [1-9][0-9]* passed;' /tmp/atlas-xgrammar-check.log
+# The V4.1 prompt encoding, DSML forced tool calls, Engram token map, D-Cut planner, exact-leaf cache usage, GPU-argmax think fast path, and GB10 defaults.
+RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=shared \
+    set -eu; for filter in deepseek_v41 engram_dsv41 dsv41_defaults mtp_dcut mtp_accept_debug one_forward cached_usage dsml required_dsml sampling_setup selection_think_tests; do \
       LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda-13.5/lib64 \
       cargo test --locked --release -j "$BUILD_JOBS" -p spark-server --bin spark "$filter" \
         > /tmp/atlas-prompt-check.log 2>&1 || { cat /tmp/atlas-prompt-check.log; exit 1; }; \
       cat /tmp/atlas-prompt-check.log; \
       grep -E 'test result: ok. [1-9][0-9]* passed;' /tmp/atlas-prompt-check.log; \
     done
-# Piecewise CUDA graph LRU eviction, Marconi cached-chunk fast-skip, and aux-only NVMe spill tier checks.
+# Piecewise CUDA graph LRU eviction, lazy sequence-state sizing, Marconi cached-chunk fast-skip, and aux-only NVMe spill tier checks.
 RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=shared \
-    set -eu; for filter in verify_pieces aux_only_pool_spills_and_faults_in_without_ssm_layers aux_only_model_allows_marconi_spill_tier_but_rejects_decode_tier fast_skip_jumps_past_dummy_cached_chunks; do \
+    set -eu; for filter in verify_pieces lazy_sequence_state_matches_fixed_bytes_and_warms_on_first_grow aux_only_pool_spills_and_faults_in_without_ssm_layers aux_only_model_allows_marconi_spill_tier_but_rejects_decode_tier fast_skip_jumps_past_dummy_cached_chunks; do \
       LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda-13.5/lib64 \
       cargo test --locked --release -j "$BUILD_JOBS" -p spark-model --lib "$filter" \
         > /tmp/atlas-model-check.log 2>&1 || { cat /tmp/atlas-model-check.log; exit 1; }; \

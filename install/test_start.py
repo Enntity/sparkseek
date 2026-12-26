@@ -138,12 +138,14 @@ class FourSparks(unittest.TestCase):
         self.assertEqual((setting(rank0, 'FABRIC_LEFT_HCA'), setting(rank0, 'FABRIC_RIGHT_HCA')), (F0, F1))
 
     def test_options_on_the_command_line_reach_every_rank(self):
-        result, _ = run_start('--drafts', '0', '--prefill-rows', '16384', '--context', '65536', '--port', '9000')
+        result, _ = run_start('--drafts', '0', '--prefill-rows', '16384', '--context', '65536', '--port', '9000',
+                              '--slots', '64', '--busy-chunk', '4096')
         self.assertEqual(result.code, 0, result.err)
         self.assertEqual(len(result.runs), 4)
         for call in result.runs:
             self.assertEqual([setting(call, 'SPARKSEEK_' + name) for name in
-                              ('DRAFTS', 'PREFILL_ROWS', 'CONTEXT', 'PORT')], ['0', '16384', '65536', '9000'])
+                              ('DRAFTS', 'PREFILL_ROWS', 'CONTEXT', 'PORT', 'SLOTS', 'BUSY_CHUNK')],
+                             ['0', '16384', '65536', '9000', '64', '4096'])
         self.assertIn('ready: http://127.0.0.1:9000/v1', result.out)
 
     def test_env_file_sets_options_and_the_command_line_wins(self):
