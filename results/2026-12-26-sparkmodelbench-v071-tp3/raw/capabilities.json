@@ -1,0 +1,605 @@
+{
+  "version": 1,
+  "profile": "DeepSeek-V4.1-Flash",
+  "result_sha256": "d2eeabb5b4b278c70944ae63924accac9b77c876415ca2cfc309097eb57f37d3",
+  "build_revision": "sha256:bf31d8329bf5598637ea095f7183f66f55ec1e3c89a6d0e439cbbf2943e4d782",
+  "nonce": "3591805b35dee2bc9bb8b86e8c5623ee",
+  "checks": {
+    "text": [
+      {
+        "path": "/v1/chat/completions",
+        "request": {
+          "model": "sparkseek",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Reply with exactly 3591805b"
+            }
+          ],
+          "temperature": 0,
+          "max_tokens": 2048
+        },
+        "response": {
+          "id": "chatcmpl-30809dc6-7aa0-45b2-b383-0f7ea004f254",
+          "object": "chat.completion",
+          "created": 1798314052,
+          "model": "sparkseek",
+          "system_fingerprint": "fp_atlas",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "3591805b"
+              },
+              "finish_reason": "stop",
+              "logprobs": null
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 12,
+            "completion_tokens": 5,
+            "total_tokens": 17,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 3,
+              "rejected_prediction_tokens": 0
+            },
+            "time_to_first_token_ms": 58.719355,
+            "response_token/s": 42.14964451516686
+          }
+        }
+      }
+    ],
+    "chat": [
+      {
+        "path": "/v1/chat/completions",
+        "request": {
+          "model": "sparkseek",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Remember 3591805b. Reply only OK."
+            }
+          ],
+          "temperature": 0,
+          "max_tokens": 2048
+        },
+        "response": {
+          "id": "chatcmpl-e37d95fc-c131-436b-9776-9ee6a39b162d",
+          "object": "chat.completion",
+          "created": 1798314052,
+          "model": "sparkseek",
+          "system_fingerprint": "fp_atlas",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "OK"
+              },
+              "finish_reason": "stop",
+              "logprobs": null
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 15,
+            "completion_tokens": 2,
+            "total_tokens": 17,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "time_to_first_token_ms": 96.49629499999999,
+            "response_token/s": 26.337329250485435
+          }
+        }
+      },
+      {
+        "path": "/v1/chat/completions",
+        "request": {
+          "model": "sparkseek",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Remember 3591805b. Reply only OK."
+            },
+            {
+              "role": "assistant",
+              "content": "OK"
+            },
+            {
+              "role": "user",
+              "content": "Repeat only the code."
+            }
+          ],
+          "temperature": 0,
+          "max_tokens": 2048
+        },
+        "response": {
+          "id": "chatcmpl-5756a6dc-05e6-4a3c-be45-0894da7acc66",
+          "object": "chat.completion",
+          "created": 1798314052,
+          "model": "sparkseek",
+          "system_fingerprint": "fp_atlas",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "3591805b"
+              },
+              "finish_reason": "stop",
+              "logprobs": null
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 25,
+            "completion_tokens": 5,
+            "total_tokens": 30,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 3,
+              "rejected_prediction_tokens": 0
+            },
+            "time_to_first_token_ms": 121.040825,
+            "response_token/s": 43.52249770391624
+          }
+        }
+      }
+    ],
+    "tools": [
+      {
+        "path": "/v1/chat/completions",
+        "request": {
+          "model": "sparkseek",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Use lookup with key 3591805b. Reply only with the returned value."
+            }
+          ],
+          "temperature": 0,
+          "max_tokens": 2048,
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "lookup",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "response": {
+          "id": "chatcmpl-e1610162-2f87-4cda-8b45-5c2b2ee6e056",
+          "object": "chat.completion",
+          "created": 1798314053,
+          "model": "sparkseek",
+          "system_fingerprint": "fp_atlas",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [
+                  {
+                    "id": "call_0000000000000050",
+                    "type": "function",
+                    "function": {
+                      "name": "lookup",
+                      "arguments": "{\"key\":\"3591805b\"}"
+                    }
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls",
+              "logprobs": null
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 270,
+            "completion_tokens": 41,
+            "total_tokens": 311,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 32,
+              "rejected_prediction_tokens": 0
+            },
+            "time_to_first_token_ms": 351.863603,
+            "response_token/s": 60.415894985768
+          }
+        }
+      },
+      {
+        "path": "/v1/chat/completions",
+        "request": {
+          "model": "sparkseek",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Use lookup with key 3591805b. Reply only with the returned value."
+            },
+            {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_0000000000000050",
+                  "type": "function",
+                  "function": {
+                    "name": "lookup",
+                    "arguments": "{\"key\":\"3591805b\"}"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "tool",
+              "tool_call_id": "call_0000000000000050",
+              "content": "35dee2bc"
+            }
+          ],
+          "temperature": 0,
+          "max_tokens": 2048,
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "lookup",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "response": {
+          "id": "chatcmpl-a8385149-811d-402a-832d-0071333cefa5",
+          "object": "chat.completion",
+          "created": 1798314054,
+          "model": "sparkseek",
+          "system_fingerprint": "fp_atlas",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "35dee2bc"
+              },
+              "finish_reason": "stop",
+              "logprobs": null
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 327,
+            "completion_tokens": 6,
+            "total_tokens": 333,
+            "prompt_tokens_details": {
+              "cached_tokens": 256,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 4,
+              "rejected_prediction_tokens": 0
+            },
+            "time_to_first_token_ms": 268.76692,
+            "response_token/s": 70.43801470906345
+          }
+        }
+      }
+    ],
+    "reasoning": [
+      {
+        "path": "/v1/chat/completions",
+        "request": {
+          "model": "sparkseek",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Calculate 50 times 13. Return only the number."
+            }
+          ],
+          "temperature": 0,
+          "max_tokens": 2048,
+          "reasoning_effort": "low"
+        },
+        "response": {
+          "id": "chatcmpl-cd91021d-e979-4f38-84e8-c49203cb135b",
+          "object": "chat.completion",
+          "created": 1798314054,
+          "model": "sparkseek",
+          "system_fingerprint": "fp_atlas",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "reasoning_content": "We need answer only number. 50*13=650.",
+                "content": "650"
+              },
+              "finish_reason": "stop",
+              "logprobs": null
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 42,
+            "completion_tokens": 16,
+            "total_tokens": 58,
+            "prompt_tokens_details": {
+              "cached_tokens": 16,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 12,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 11,
+              "rejected_prediction_tokens": 0
+            },
+            "time_to_first_token_ms": 131.430013,
+            "response_token/s": 70.16235015882933
+          }
+        }
+      },
+      {
+        "path": "/v1/chat/completions",
+        "request": {
+          "model": "sparkseek",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Calculate 50 times 13. Return only the number."
+            }
+          ],
+          "temperature": 0,
+          "max_tokens": 2048,
+          "reasoning_effort": "high"
+        },
+        "response": {
+          "id": "chatcmpl-3fa8bb6d-8822-4c82-ad17-36c10dc8970b",
+          "object": "chat.completion",
+          "created": 1798314054,
+          "model": "sparkseek",
+          "system_fingerprint": "fp_atlas",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "reasoning_content": "We need answer only number. 50*13=650.",
+                "content": "650"
+              },
+              "finish_reason": "stop",
+              "logprobs": null
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 42,
+            "completion_tokens": 16,
+            "total_tokens": 58,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 12,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 11,
+              "rejected_prediction_tokens": 0
+            },
+            "time_to_first_token_ms": 133.999592,
+            "response_token/s": 74.02225776255625
+          }
+        }
+      }
+    ],
+    "context": [
+      {
+        "path": "/v1/completions",
+        "request": {
+          "model": "sparkseek",
+          "repeat_token": 42,
+          "count": 1048575,
+          "add_special_tokens": false,
+          "max_tokens": 1,
+          "temperature": 0
+        },
+        "response": {
+          "id": "cmpl-44298d37-222a-4610-8a89-e0a009590158",
+          "object": "text_completion",
+          "created": 1798314161,
+          "model": "sparkseek",
+          "choices": [
+            {
+              "index": 0,
+              "text": "",
+              "finish_reason": "length"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 1048575,
+            "completion_tokens": 1,
+            "total_tokens": 1048576,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "time_to_first_token_ms": 105975.324339,
+            "response_token/s": 0.0
+          },
+          "system_fingerprint": "fp_atlas"
+        }
+      }
+    ],
+    "vision": [
+      {
+        "path": "/v1/chat/completions",
+        "request": {
+          "model": "sparkseek",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Which color fills the image? Reply only red, green, blue or yellow."
+                },
+                {
+                  "type": "image_url",
+                  "image_url": {
+                    "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAOAAAADgCAIAAACVT/22AAACn0lEQVR4nO3OMQ0AIAAEMfybBge/HkOTCui598C3+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzA8EOSO20LptlsAAAAASUVORK5CYII="
+                  }
+                }
+              ]
+            }
+          ],
+          "temperature": 0,
+          "max_tokens": 2048
+        },
+        "response": {
+          "id": "chatcmpl-0f460d51-7b9a-41d0-9264-2871ca6cd11c",
+          "object": "chat.completion",
+          "created": 1798314184,
+          "model": "sparkseek",
+          "system_fingerprint": "fp_atlas",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "yellow"
+              },
+              "finish_reason": "stop",
+              "logprobs": null
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 205,
+            "completion_tokens": 2,
+            "total_tokens": 207,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "time_to_first_token_ms": 15052.339652,
+            "response_token/s": 0.12790393495213934
+          }
+        }
+      },
+      {
+        "path": "/v1/chat/completions",
+        "request": {
+          "model": "sparkseek",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Which color fills the image? Reply only red, green, blue or yellow."
+                },
+                {
+                  "type": "image_url",
+                  "image_url": {
+                    "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAOAAAADgCAIAAACVT/22AAACoklEQVR4nO3OQQ2AABAEsfOvETEoYL/Do0kF9O45+K9+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBDP0Ahn4AQz+AoR/A0A9g6Acw9AMY+gEM/QCGfgBDP4ChH8DQD2DoBzD0Axj6AQz9AIZ+AEM/gKEfwNAPYOgHMPQDGPoBfHsB4gN52d2cyKoAAAAASUVORK5CYII="
+                  }
+                }
+              ]
+            }
+          ],
+          "temperature": 0,
+          "max_tokens": 2048
+        },
+        "response": {
+          "id": "chatcmpl-9421e96f-b9d6-4eab-b255-9f4b3420f413",
+          "object": "chat.completion",
+          "created": 1798314184,
+          "model": "sparkseek",
+          "system_fingerprint": "fp_atlas",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "green"
+              },
+              "finish_reason": "stop",
+              "logprobs": null
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 205,
+            "completion_tokens": 2,
+            "total_tokens": 207,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            },
+            "time_to_first_token_ms": 233.41576899999998,
+            "response_token/s": 25.37136704223901
+          }
+        }
+      }
+    ]
+  }
+}

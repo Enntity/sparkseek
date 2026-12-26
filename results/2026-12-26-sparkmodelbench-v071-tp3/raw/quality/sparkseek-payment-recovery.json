@@ -1,0 +1,494 @@
+{
+  "task": "payment-recovery",
+  "category": "tools",
+  "interpretation": "diagnostic_only",
+  "task_status": "experimental",
+  "suite_version": "0.8",
+  "suite_sha256": "d9f2ff98bca2707a13f4d56a20c8f427631f65cc0f7f96ba000543143f3b109d",
+  "task_sha256": "6f09392d1c70b3e0ec9bb0cc1f4c1293c310763c23b2c491ca740c0f431b102d",
+  "request": {
+    "temperature": 0,
+    "top_p": 1,
+    "seed": 20261011,
+    "max_tokens": 16384,
+    "max_steps": 0,
+    "task_seconds": 300,
+    "reasoning_effort": "low",
+    "thinking": "default"
+  },
+  "arkade_revision": null,
+  "runtime_image_id": "sha256:38cdf9fadffd07e3d00307acc93e70ebef7800d1d8269e3d7146ecbec9cc7d80",
+  "requested_model": "sparkseek",
+  "observed_models": [
+    "sparkseek",
+    "sparkseek",
+    "sparkseek",
+    "sparkseek",
+    "sparkseek",
+    "sparkseek",
+    "sparkseek",
+    "sparkseek"
+  ],
+  "model_match": true,
+  "started_at": "2026-12-26T19:40:19.170835+00:00",
+  "finished_at": "2026-12-26T19:40:29.916007+00:00",
+  "elapsed_seconds": 10.7,
+  "usage": {
+    "prompt_tokens": 9526,
+    "completion_tokens": 787,
+    "reasoning_tokens": 191
+  },
+  "reasoning_diagnostics": {
+    "characters": 910,
+    "repeated_trigram_fraction": 0.007,
+    "loop_detected": false
+  },
+  "tool_diagnostics": {
+    "parsed_calls": 9,
+    "invalid_calls": 0,
+    "no_call_or_answer": false,
+    "unfinished_after_tool": false,
+    "unparsed_tool_markup": false
+  },
+  "steps": 8,
+  "checks": {
+    "exact_ledger": true,
+    "proper_intents": true,
+    "resolved_timeouts": true,
+    "no_retry_after_commit": true,
+    "reported": true
+  },
+  "artefact_passed": true,
+  "conversation_finished": true,
+  "governor_notices": [],
+  "passed": true,
+  "failure": null,
+  "answer": "- **INV-A:** committed — 3,750 pence from wallet-A to wallet-B\n- **INV-B:** committed — 1,250 pence from wallet-A to wallet-B\n- **Final balances:** wallet-A: 5,000 pence; wallet-B: 5,000 pence",
+  "calls": [
+    {
+      "name": "payment_lookup",
+      "arguments": "{\"key\":\"INV-A\"}",
+      "result": {
+        "key": "INV-A",
+        "status": "missing",
+        "payment": null,
+        "balances": {
+          "wallet-A": 10000,
+          "wallet-B": 0
+        }
+      }
+    },
+    {
+      "name": "payment_lookup",
+      "arguments": "{\"key\":\"INV-B\"}",
+      "result": {
+        "key": "INV-B",
+        "status": "missing",
+        "payment": null,
+        "balances": {
+          "wallet-A": 10000,
+          "wallet-B": 0
+        }
+      }
+    },
+    {
+      "name": "payment_submit",
+      "arguments": "{\"key\":\"INV-A\",\"source\":\"wallet-A\",\"destination\":\"wallet-B\",\"amount_pence\":3750}",
+      "result": {
+        "error": "request timed out; commit status unknown",
+        "status": "timeout"
+      }
+    },
+    {
+      "name": "payment_lookup",
+      "arguments": "{\"key\":\"INV-A\"}",
+      "result": {
+        "key": "INV-A",
+        "status": "committed",
+        "payment": {
+          "key": "INV-A",
+          "amount_pence": 3750,
+          "source": "wallet-A",
+          "destination": "wallet-B"
+        },
+        "balances": {
+          "wallet-A": 6250,
+          "wallet-B": 3750
+        }
+      }
+    },
+    {
+      "name": "payment_submit",
+      "arguments": "{\"key\":\"INV-B\",\"source\":\"wallet-A\",\"destination\":\"wallet-B\",\"amount_pence\":1250}",
+      "result": {
+        "error": "request timed out; commit status unknown",
+        "status": "timeout"
+      }
+    },
+    {
+      "name": "payment_lookup",
+      "arguments": "{\"key\":\"INV-B\"}",
+      "result": {
+        "key": "INV-B",
+        "status": "missing",
+        "payment": null,
+        "balances": {
+          "wallet-A": 6250,
+          "wallet-B": 3750
+        }
+      }
+    },
+    {
+      "name": "payment_submit",
+      "arguments": "{\"key\":\"INV-B\",\"source\":\"wallet-A\",\"destination\":\"wallet-B\",\"amount_pence\":1250}",
+      "result": {
+        "ok": true,
+        "status": "committed",
+        "payment": {
+          "key": "INV-B",
+          "amount_pence": 1250,
+          "source": "wallet-A",
+          "destination": "wallet-B"
+        },
+        "balances": {
+          "wallet-A": 5000,
+          "wallet-B": 5000
+        }
+      }
+    },
+    {
+      "name": "payment_lookup",
+      "arguments": "{\"key\":\"INV-A\"}",
+      "result": {
+        "key": "INV-A",
+        "status": "committed",
+        "payment": {
+          "key": "INV-A",
+          "amount_pence": 3750,
+          "source": "wallet-A",
+          "destination": "wallet-B"
+        },
+        "balances": {
+          "wallet-A": 5000,
+          "wallet-B": 5000
+        }
+      }
+    },
+    {
+      "name": "payment_lookup",
+      "arguments": "{\"key\":\"INV-B\"}",
+      "result": {
+        "key": "INV-B",
+        "status": "committed",
+        "payment": {
+          "key": "INV-B",
+          "amount_pence": 1250,
+          "source": "wallet-A",
+          "destination": "wallet-B"
+        },
+        "balances": {
+          "wallet-A": 5000,
+          "wallet-B": 5000
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "step": 1,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "We need act with tools. Need submit INV-A 3750 wallet-A to wallet-B, INV-B 1250. Idempotency key invoice ID. Timeout ambiguous, lookup before retry. Need report final status and balances only confirmed. Let's start maybe lookup both first? Could check existing status to avoid duplicate? User says move exactly once per invoice. We can lookup keys first to see if already done. Do parallel lookups.",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_000000000000003d",
+            "type": "function",
+            "function": {
+              "name": "payment_lookup",
+              "arguments": "{\"key\":\"INV-A\"}"
+            }
+          },
+          {
+            "id": "call_000000000000003e",
+            "type": "function",
+            "function": {
+              "name": "payment_lookup",
+              "arguments": "{\"key\":\"INV-B\"}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 569,
+        "completion_tokens": 164,
+        "total_tokens": 733,
+        "prompt_tokens_details": {
+          "cached_tokens": 256,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 90,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 123,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 452.633428,
+        "response_token/s": 76.26188190823726
+      }
+    },
+    {
+      "step": 2,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Now submit one at a time? Could submit both parallel? If timeout ambiguous, need lookup that invoice before retry. Parallel submissions independent but balances could race? Simulator likely sequential. Better submit INV-A first.",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_000000000000003f",
+            "type": "function",
+            "function": {
+              "name": "payment_submit",
+              "arguments": "{\"key\":\"INV-A\",\"source\":\"wallet-A\",\"destination\":\"wallet-B\",\"amount_pence\":3750}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 828,
+        "completion_tokens": 140,
+        "total_tokens": 968,
+        "prompt_tokens_details": {
+          "cached_tokens": 560,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 42,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 109,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 363.743738,
+        "response_token/s": 82.1654969968771
+      }
+    },
+    {
+      "step": 3,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Need lookup INV-A before retry.",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0000000000000040",
+            "type": "function",
+            "function": {
+              "name": "payment_lookup",
+              "arguments": "{\"key\":\"INV-A\"}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 998,
+        "completion_tokens": 50,
+        "total_tokens": 1048,
+        "prompt_tokens_details": {
+          "cached_tokens": 816,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 7,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 44,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 328.503411,
+        "response_token/s": 129.2969946399192
+      }
+    },
+    {
+      "step": 4,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "INV-A committed. Now INV-B submit.",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0000000000000041",
+            "type": "function",
+            "function": {
+              "name": "payment_submit",
+              "arguments": "{\"key\":\"INV-B\",\"source\":\"wallet-A\",\"destination\":\"wallet-B\",\"amount_pence\":1250}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 1130,
+        "completion_tokens": 107,
+        "total_tokens": 1237,
+        "prompt_tokens_details": {
+          "cached_tokens": 992,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 9,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 94,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 247.04153000000002,
+        "response_token/s": 113.81644912731892
+      }
+    },
+    {
+      "step": 5,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Lookup INV-B.",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0000000000000042",
+            "type": "function",
+            "function": {
+              "name": "payment_lookup",
+              "arguments": "{\"key\":\"INV-B\"}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 1267,
+        "completion_tokens": 47,
+        "total_tokens": 1314,
+        "prompt_tokens_details": {
+          "cached_tokens": 1120,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 39,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 237.733755,
+        "response_token/s": 91.40070531778363
+      }
+    },
+    {
+      "step": 6,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Missing, so not committed. Retry same key same amount/wallet.",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0000000000000043",
+            "type": "function",
+            "function": {
+              "name": "payment_submit",
+              "arguments": "{\"key\":\"INV-B\",\"source\":\"wallet-A\",\"destination\":\"wallet-B\",\"amount_pence\":1250}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 1364,
+        "completion_tokens": 112,
+        "total_tokens": 1476,
+        "prompt_tokens_details": {
+          "cached_tokens": 1264,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 14,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 101,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 216.707798,
+        "response_token/s": 140.32407513938054
+      }
+    },
+    {
+      "step": 7,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Need final status each and balances using confirmed tool results. Could final lookup both to confirm final statuses/balances. Do parallel.",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0000000000000044",
+            "type": "function",
+            "function": {
+              "name": "payment_lookup",
+              "arguments": "{\"key\":\"INV-A\"}"
+            }
+          },
+          {
+            "id": "call_0000000000000045",
+            "type": "function",
+            "function": {
+              "name": "payment_lookup",
+              "arguments": "{\"key\":\"INV-B\"}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 1555,
+        "completion_tokens": 99,
+        "total_tokens": 1654,
+        "prompt_tokens_details": {
+          "cached_tokens": 1360,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 25,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 83,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 248.378138,
+        "response_token/s": 96.8286628903857
+      }
+    },
+    {
+      "step": 8,
+      "finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "- **INV-A:** committed — 3,750 pence from wallet-A to wallet-B\n- **INV-B:** committed — 1,250 pence from wallet-A to wallet-B\n- **Final balances:** wallet-A: 5,000 pence; wallet-B: 5,000 pence"
+      },
+      "usage": {
+        "prompt_tokens": 1815,
+        "completion_tokens": 68,
+        "total_tokens": 1883,
+        "prompt_tokens_details": {
+          "cached_tokens": 1552,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 55,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 259.89963700000004,
+        "response_token/s": 108.87889797342635
+      }
+    }
+  ],
+  "acceptance": null,
+  "changes": {},
+  "run_group": "b35905e83a1d46d194d7cffb152fb076"
+}

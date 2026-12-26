@@ -4,11 +4,12 @@
 SparkSeek serves DeepSeek-V4.1-Flash-1214 with
 [Atlas](https://github.com/Enntity/atlas), like SparkGLM and SparkQwen. This
 page records what Atlas already has, what V4.1 needs that it does not, and the
-order the work lands in. Status as of 2026-12-23 (`v0.7.0`): the pinned engine
-(`install/atlas-source.json`, commit `d6f367672`, tree `4d85be4a8ba9`, branch
+order the work lands in. Status as of 2026-12-26 (`v0.7.1`): the pinned engine
+(`install/atlas-source.json`, commit `d6ba9ec74`, tree `22cbc64e1769`, branch
 `upstream/deepseek-v41-flash-1214`, built on SM121 CUDA 13.5) loads DeepSeek's
 1214 release lossless as published with pure built-in defaults (`--drafts 15`,
-zero env overrides) and serves it on **both three and four Sparks**:
+`--slots 16`, `--busy-chunk 16384`, zero env overrides) and serves it on **both
+three and four Sparks**:
 - **4 Sparks (TP=4 closed RDMA ring)**: 32,768-row CED prefill (`8,192` /
   `12,288` / `16,384` / `32,768`), HOST_NUMA RDMA ring + pairwise ReduceScatter,
   CQSP-64 encoder prefill, SM121 native MXFP4 fused prefill indexer, GPU-planned
@@ -33,20 +34,26 @@ zero env overrides) and serves it on **both three and four Sparks**:
   (`24×` less RDMA, `max_abs=0.0000` on Layer 1) + column-split decode with
   262K-slot NVMe row cache, 256-slot Marconi prefill-only tail+branch prefix
   cache (1.5 GiB bounded host aux + 16 GiB O_DIRECT NVMe spill tier +
-  cached-chunk fast-skip + exact-hit direct resume), speculative thinking
-  (`ATLAS_MTP_SPEC_THINK=1`) and strict-grammar decode (`ATLAS_STRICT_SPEC=1`),
-  GPU-argmax `<think>` fast path preserved under the 5-repeat think-loop
-  watchdog, `2,042 MiB/node` `DISPLAY_FRM` display carveout NVML accounting,
-  native FP4 compressed KV + MXFP4 indexer storage (`3.91M` live KV tokens),
-  stream-synchronized LRU piecewise CUDA graph caches (`512`/`1024`),
-  calibrated TP=3 DSpark tree speculation (`24.0,1.8,2.2,3.8` / `24.0,1.8`,
-  `C=2..4` per-seq gate + `C=5..8` D-Cut `0.25` with `min_seqs=5`,
-  `1:15,2:5,4:3,8:5,16:3` ladder), `16K` C4 decode-share chunk, and glibc
-  allocator tuning (`mallopt` + `malloc_trim`).
+  cached-chunk fast-skip + exact-hit direct resume + exact-leaf `cached_tokens`
+  API usage reporting), speculative thinking (`ATLAS_MTP_SPEC_THINK=1`) and
+  strict-grammar decode (`ATLAS_STRICT_SPEC=1`) with forced DSML tool calling
+  (`tool_choice: "required"` and named functions), GPU-argmax `<think>` fast
+  path preserved under the 5-repeat think-loop watchdog, `2,042 MiB/node`
+  `DISPLAY_FRM` display carveout NVML accounting, native FP4 compressed KV +
+  MXFP4 indexer storage (`3.38M` live KV tokens / `210,985` blocks at
+  `--slots 16`, `2.89M` / `180,909` blocks at `--slots 64`), lazy compressed-KV slab allocation (`SeqState::alloc_lazy`)
+  with upfront fixed-state KV budget reservation, unified `forward_multi_seq_rows`
+  routing for `>16`-seq `decode_batch` steps, stream-synchronized LRU piecewise
+  CUDA graph caches (`512`/`1024`), calibrated TP=3 DSpark tree speculation
+  (`24.0,1.8,2.2,3.8` / `24.0,1.8`, `C=2..4` per-seq gate + `C=5..8` D-Cut
+  `0.25` with `min_seqs=5`, `1:15,2:5,4:3,8:5,16:3` ladder), configurable
+  busy prefill chunk (`--busy-chunk 4096|8192|16384`, default `16384`), and
+  glibc allocator tuning (`mallopt` + `malloc_trim`).
 
 Attribution: built independently in `Enntity/atlas` (AGPL-3.0-only), informed
 by DeepSeek's reference implementation (MIT), D-Cut (`arXiv:2607.14647`),
-`knapcio/ds41-fast`, `christopherowen/spark-ds41f`,
+`knapcio/ds41-fast`, `christopherowen/spark-ds41f` and Christopher Owen's
+64-sequence draft suggestion (`Enntity/atlas#63`),
 `NVIDIA/hyperflare-inference`, `ALDRISE Engine DSV41`, `Bonelli Systems Pico`,
 Alex Ellis / OpenFaaS Ltd (`RigMark` & `RigMark Quality`), and
 `Enntity/sparkgov`.
@@ -56,15 +63,16 @@ kernels (`17 <= M <= 128`), 1-launch multi-sequence batched sparse attention,
 piecewise single- and multi-sequence layer CUDA graphs plus a single-graph
 DSpark draft body, Markov speculative tree drafting and verification with
 expected-rate draft cut, multi-rank batched short-prompt prefill
-(`prefill_multi`), batched speculative and plain multi-sequence decode up to 16
-sequences, adaptive copy speculation, zero-flag GB10 defaults
-(`dsv41_defaults.rs`), native multi-image ViT vision (chunk-sized 34,832-row
-window, 65K vision rows/request) with VL routing bias and Engram VL masking,
-`deepseek_v41` DSML tool calling (`65K` output cap), literal
-`<｜deepseek_image｜>` text tokenization fix, full prompt-logprob fidelity, and
-Engram tables read from each Spark's NVMe through an async-event fault-pool row
-cache. The steps below are the order the work landed in; where a step still says
-what is not built, the status here is the later word.
+(`prefill_multi`), batched speculative and plain multi-sequence decode up to
+64 concurrent sequences (`--slots 16|32|64`, default 16), adaptive copy
+speculation, zero-flag GB10 defaults (`dsv41_defaults.rs`), native multi-image
+ViT vision (chunk-sized 34,832-row window, 65K vision rows/request) with VL
+routing bias and Engram VL masking, `deepseek_v41` DSML tool calling (`65K`
+output cap, including forced `tool_choice: "required"` and named functions),
+literal `<｜deepseek_image｜>` text tokenization fix, full prompt-logprob
+fidelity, and Engram tables read from each Spark's NVMe through an async-event
+fault-pool row cache. The steps below are the order the work landed in; where
+a step still says what is not built, the status here is the later word.
 
 ## Branch
 
