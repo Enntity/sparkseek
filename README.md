@@ -10,42 +10,50 @@ of [SparkGLM](https://github.com/Enntity/sparkglm) and
 a pinned engine, weights loaded as published unless an option says otherwise,
 and receipts for every claim.
 
-**Status: v0.7.1 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
-3 Sparks (TP=3, switchless RDMA chain or K3 triangle ring — `12/12` perfect
-RigMark Quality, `24/24` 2-hop needles, `6/6` full capability probes including
-1M context and vision, and `72.2 / 104.0 / 145.5 / 204.7` agg tok/s at C1–C8
-on SparkModelBench Protocol 5; `#2` on Protocol-4 TP=3 at `82.6 / 100`
-SparkIndex in `v0.7.0`) and 4 Sparks (TP=4, closed RDMA ring, `91.7 / 100`
-Protocol-4 SparkIndex with `12/12` perfect RigMark Quality in `v0.7.0`) from
-the same CUDA 13.5 SM121 image and pure built-in defaults (`--drafts 15`,
-`--slots 16`, zero env overrides).** Set `WORKER` in `.env` to two hosts for
-3 Sparks or three hosts for 4 Sparks and run `./start.sh` — cluster size,
-topology, and per-size defaults are selected automatically.
+**Status: v0.7.2 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
+3 Sparks (TP=3, switchless RDMA chain or K3 triangle ring — `6/6` full
+capability probes, `11/11` API compliance, `24/24` 2-hop needles, **`79.56 tok/s`
+stock sampling at `t=1.0, p=1.0` (`+43.7%` vs `v0.7.1`)**, **`204.3 tok/s` C8
+`json_object` grammar**, and `73.8 / 110.0 / 148.2 / 200.2` agg tok/s at C1–C8
+on SparkModelBench Protocol 5; `12/12` RigMark Quality in `v0.7.1`) and 4
+Sparks (TP=4, closed RDMA ring — **`12/12` perfect RigMark Quality**, `6/6`
+full capability probes, `11/11` API compliance, `24/24` 2-hop needles,
+**`96.91 tok/s` stock sampling / `253.5 tok/s` C16 sampled**, **`258.4 tok/s`
+C8 `json_object` grammar**, and up to **`4.11M tok/s` warm Marconi replay** on
+SparkModelBench Protocol 5) from the same CUDA 13.5 SM121 image and pure
+built-in defaults (`--drafts 15`, `--slots 16`, zero env overrides).** Set
+`WORKER` in `.env` to two hosts for 3 Sparks or three hosts for 4 Sparks and
+run `./start.sh` — cluster size, topology, and per-size defaults are selected
+automatically.
 
-`./start.sh` prepares the pinned engine (`d6ba9ec74`,
-[Enntity/atlas](https://github.com/Enntity/atlas/tree/d6ba9ec74), built on
+`./start.sh` prepares the pinned engine (`72c474029`,
+[Enntity/atlas](https://github.com/Enntity/atlas/tree/72c474029), built on
 CUDA 13.5 SM121) and serves the full unmodified 1214 release with 1M-token
-context window (`3.38M` live KV tokens on 3 Sparks at default `--slots 16`,
-`2.89M` live KV tokens at `--slots 64`, and `9.08M` live KV tokens on 4 Sparks
+context window (`3.41M` live KV tokens on 3 Sparks at default `--slots 16`,
+`2.89M` live KV tokens at `--slots 64`, and `14.48M` max KV tokens on 4 Sparks
 via native FP4 compressed KV + MXFP4 indexer storage, reversible lossless
 1-bit compact L3 expert scales, and `2,042 MiB/node` `DISPLAY_FRM` display
-carveout reclamation), Marconi prefill-only tail+branch prefix caching with
-cached-chunk fast-skip, exact-hit direct resume, exact `cached_tokens` API
-usage reporting, and 16 GiB O_DIRECT NVMe spill (`0.033–0.311 s` replay at
-8K–262K on 3×, `0.008–0.137 s` on 4×), 32K-aligned CQSP-64 encoder prefill,
-SM121 MXFP4 fused prefill indexer, 4-band `PM_BAND_M=8320` 1-pass
-`w2_direct_nt5` + `sh_w2_data pm_cp16` L2-banded prefill MoE, dense L1
-`nc256` L2 prefetch and balanced PDL scheduling, bit-exact TP=3 Token-Owner
-Engram prefill, SM121 L1/L3 decode and wide MoE kernels, zero-forward 3-rank
-RDMA chain ReduceScatter + AllToAll, shipped 3L DSpark Markov tree drafting
-(`--drafts 15`) with lossless MXFP6 draft LM head, `C=2..4` per-sequence gate
-+ `C=5..8` D-Cut (`ratio=0.25`, `min_seqs=5`), configurable busy prefill chunk
-(`--busy-chunk 4096|8192|16384`, default `16384`), 0-ULP BF16-certified
-`HeadPick`, LRU-managed piecewise single- and multi-sequence CUDA graphs with
-opt-in scaling up to 64 concurrent sequences (`--slots 16|32|64`), native
-multi-image ViT vision on rank 0, DSML tool calling (`65K` output cap) with
-strict `tool_choice: "required"` and named-function enforcement, and adaptive
-copy speculation.
+carveout reclamation), batched on-GPU BF16 verify sampling (`sample_bf16_batch`,
+`32.8–39.5 µs` for `R=1..32` at `V=129,280`) with overlapped speculative
+XGrammar bitmasks, single-gather TP `head_shares` unpack (`13.5 µs`),
+zero-allocation CPU fallback + `HeadPick` hold-off (eliminating host page-fault
+churn under concurrent sampled and grammar workloads), Marconi prefill-only
+tail+branch prefix caching with cached-chunk fast-skip, exact-hit direct
+resume, exact `cached_tokens` API usage reporting, and 16 GiB O_DIRECT NVMe
+spill (`0.009–0.420 s` replay at 8K–262K on 3×, `0.007–0.130 s` on 4×),
+32K-aligned CQSP-64 encoder prefill, SM121 MXFP4 fused prefill indexer, 4-band
+`PM_BAND_M=8320` 1-pass `w2_direct_nt5` + `sh_w2_data pm_cp16` L2-banded
+prefill MoE, dense L1 `nc256` L2 prefetch and balanced PDL scheduling,
+bit-exact TP=3 Token-Owner Engram prefill, SM121 L1/L3 decode and wide MoE
+kernels, zero-forward 3-rank RDMA chain ReduceScatter + AllToAll, shipped 3L
+DSpark Markov tree drafting (`--drafts 15`) with lossless MXFP6 draft LM head,
+`C=2..4` per-sequence gate + `C=5..8` D-Cut (`ratio=0.25`, `min_seqs=5`),
+configurable busy prefill chunk (`--busy-chunk 4096|8192|16384`, default
+`16384`), 0-ULP BF16-certified `HeadPick`, LRU-managed piecewise single- and
+multi-sequence CUDA graphs with opt-in scaling up to 64 concurrent sequences
+(`--slots 16|32|64`), native multi-image ViT vision on rank 0, DSML tool
+calling (`65K` output cap) with strict `tool_choice: "required"` and
+named-function enforcement, and adaptive copy speculation.
 
 ![SparkSeek v0.6.0 — 4x Ring vs 3x Chain on SparkModelBench](docs/sparkseek-v060-tp3-launch.png)
 
@@ -56,23 +64,27 @@ built-in defaults `--drafts 15 --slots 16`, zero sampling clamp, zero harness
 errors, governed by [sparkgov](https://github.com/Enntity/sparkgov) dynamic
 boost):
 
-| Metric | 3× DGX Spark Chain `v0.7.1` Protocol 5 ([receipt](results/2026-12-26-sparkmodelbench-v071-tp3/RESULT.md)) | 3× DGX Spark Chain `v0.7.0` Protocol 4 ([receipt](results/2026-12-23-sparkmodelbench-v070-tp3/RESULT.md)) | 4× DGX Spark Ring `v0.7.0` Protocol 4 ([receipt](results/2026-12-23-sparkmodelbench-v070-tp4/RESULT.md)) |
+| Metric | 3× DGX Spark Chain `v0.7.2` Protocol 5 ([receipt](results/2026-12-27-sparkmodelbench-v072-tp3/RESULT.md)) | 4× DGX Spark Ring `v0.7.2` Protocol 5 ([receipt](results/2026-12-27-sparkmodelbench-v072-tp4/RESULT.md)) | 3× DGX Spark Chain `v0.7.1` Protocol 5 ([receipt](results/2026-12-26-sparkmodelbench-v071-tp3/RESULT.md)) |
 |---|---:|---:|---:|
-| **RigMark Quality** | **12 / 12 (perfect)** | 11 / 12 (all 4 coding suites) | **12 / 12 (perfect)** |
-| **Capabilities (`DeepSeek-V4.1-Flash`)** | **6 / 6** (`text`, `chat`, `tools`, `reasoning`, `context` 1M, `vision`) | — | — |
-| **SparkIndex** (Protocol 4, native, 0 lossy flags) | — (Protocol 5) | **82.6 / 100** (`#2` TP=3, `+1.4` vs `v0.6.5`) | **91.7 / 100** (`+5.4` vs `v0.5.0`) |
-| **Decode · Code / Prose / Structured** (15/15 gates) | **91.96 / 65.30 / 124.16 tok/s** (`varied-v1`) | **93.09 / 60.49 / 126.56 tok/s** | **122.79 / 79.30 / 162.56 tok/s** |
-| **Cold Prefill · 8K / 32K / 64K / 131K / 262K** | **10.0K / 12.3K / 12.4K / 12.5K / 12.6K** | **10.3K / 12.5K / 12.4K / 12.6K / 12.6K** | **12.8K / 15.9K / 16.4K / 16.3K / 16.0K** |
-| **Warm Marconi Replay · 8K–262K** (100% cached) | **0.033–0.311 s** (`246K–1.16M tok/s`, exact `cached_tokens`) | **0.007–0.229 s** (`1.12M–3.87M tok/s`) | **0.008–0.137 s** (`1.09M–3.43M tok/s`) |
-| **Concurrency · C1 / C2 / C4 / C8** (agg tok/s) | **72.2 / 104.0 / 145.5 / 204.7** | **69.4 / 101.9 / 143.0 / 199.0** | **93.0 / 137.9 / 189.0 / 255.7** |
-| **Staggered C4** (4× 15.5K wall) | **19.74 s** (`1.46–1.48 s` gap) | **19.39 s** (`1.45–1.46 s` gap) | **15.81 s** (`1.15–1.17 s` gap) |
-| **2-Hop Needles** (16K–131K) | **24 / 24** (`83.61 s`) | **24 / 24** (`83.66 s`) | **24 / 24** (`55.22 s`) |
-| **Prompt NLL** (short / 32K / overall) | **1.29782 / 0.55395 / 0.87240** (0 NaN) | **1.29486 / 0.55390 / 0.87111** (0 NaN) | **1.29602 / 0.55511 / 0.87229** (0 NaN) |
+| **RigMark Quality** | 11 / 12 (`statement-redact` 300 s cap) | **12 / 12 (perfect)** (`142.3 s` redact) | **12 / 12 (perfect)** |
+| **Capabilities (`DeepSeek-V4.1-Flash`)** | **6 / 6** (`text`, `chat`, `tools`, `reasoning`, `context` 1M, `vision`) | **6 / 6** (`text`, `chat`, `tools`, `reasoning`, `context` 1M, `vision`) | **6 / 6** |
+| **Stock Sampling (`t=1.0, p=1.0`, preview)** | **79.56 tok/s (`+43.7%`, C16 `198.4`)** | **96.91 tok/s (`44.0 ms` gap p99, C16 `253.5`)** | 55.36 tok/s (`59.8 ms` gap p99) |
+| **`json_object` Grammar C1–C8 (`t=0.2, p=0.95`)** | **58.7 / 119.4 / 150.8 / 204.3 tok/s** (100% valid) | **68.1 / 118.8 / 196.5 / 258.4 tok/s** (100% valid) | — |
+| **Decode · Code / Prose / Structured** (15/15 gates) | **92.73 / 61.86 / 125.35 tok/s** (`varied-v1`) | **118.98 / 80.44 / 160.14 tok/s** (`varied-v1`) | **91.96 / 65.30 / 124.16 tok/s** |
+| **Cold Prefill · 8K / 32K / 64K / 131K / 262K** | **10.35K / 12.49K / 12.52K / 12.55K / 12.51K** | **12.98K / 15.97K / 16.52K / 14.96K / 14.89K** | **10.0K / 12.3K / 12.4K / 12.5K / 12.6K** |
+| **Warm Marconi Replay · 8K–262K** (100% cached) | **0.009–0.420 s** (`624K–3.87M tok/s`, exact `cached_tokens`) | **0.007–0.130 s** (`1.13M–3.85M tok/s`, exact `cached_tokens`) | **0.033–0.311 s** (`246K–1.16M tok/s`) |
+| **Concurrency · C1 / C2 / C4 / C8** (agg tok/s) | **73.8 / 110.0 / 148.2 / 200.2** | **87.8 / 129.5 / 181.5 / 256.4** | **72.2 / 104.0 / 145.5 / 204.7** |
+| **Staggered C4** (4× 15.5K wall) | **19.56 s** (`1.46–1.47 s` gap) | **15.92 s** (best `15.50 s`, `1.16–1.75 s` gap) | **19.74 s** (`1.46–1.48 s` gap) |
+| **2-Hop Needles** (16K–131K) | **24 / 24** (`82.43 s`) | **24 / 24** (`56.13 s`) | **24 / 24** (`83.61 s`) |
+| **Prompt NLL** (short / 32K / overall) | **1.29734 / 0.55465 / 0.87259** (0 NaN) | **1.29554 / 0.55369 / 0.87128** (0 NaN) | **1.29782 / 0.55395 / 0.87240** (0 NaN) |
 
-Latest receipt: [2026-12-26 (`0.7.1` 3× Protocol 5)](results/2026-12-26-sparkmodelbench-v071-tp3/RESULT.md).
-Published Protocol-4 SparkModelBench runs:
-`deepseek-v41-flash-1214-sparkseek-v070-tp4` (4×) and
-`deepseek-v41-flash-1214-sparkseek-v070-tp3` (3×). Prior receipts:
+Latest receipts: [2026-12-27 (`0.7.2` 4× Protocol 5)](results/2026-12-27-sparkmodelbench-v072-tp4/RESULT.md)
+and [2026-12-27 (`0.7.2` 3× Protocol 5)](results/2026-12-27-sparkmodelbench-v072-tp3/RESULT.md).
+Published SparkModelBench runs:
+`deepseek-v41-flash-1214-sparkseek-v071-tp3` (3× P5),
+`deepseek-v41-flash-1214-sparkseek-v070-tp4` (4× P4), and
+`deepseek-v41-flash-1214-sparkseek-v070-tp3` (3× P4). Prior receipts:
+[2026-12-26 (`0.7.1` 3×)](results/2026-12-26-sparkmodelbench-v071-tp3/RESULT.md),
 [2026-12-23 (`0.7.0` 3×)](results/2026-12-23-sparkmodelbench-v070-tp3/RESULT.md),
 [2026-12-23 (`0.7.0` 4×)](results/2026-12-23-sparkmodelbench-v070-tp4/RESULT.md),
 [2026-12-20 (`0.6.5` 3×)](results/2026-12-20-sparkmodelbench-v065-tp3/RESULT.md),

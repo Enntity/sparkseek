@@ -4,8 +4,8 @@
 SparkSeek serves DeepSeek-V4.1-Flash-1214 with
 [Atlas](https://github.com/Enntity/atlas), like SparkGLM and SparkQwen. This
 page records what Atlas already has, what V4.1 needs that it does not, and the
-order the work lands in. Status as of 2026-12-26 (`v0.7.1`): the pinned engine
-(`install/atlas-source.json`, commit `d6ba9ec74`, tree `22cbc64e1769`, branch
+order the work lands in. Status as of 2026-12-27 (`v0.7.2`): the pinned engine
+(`install/atlas-source.json`, commit `72c474029`, tree `3fd4993975c6`, branch
 `upstream/deepseek-v41-flash-1214`, built on SM121 CUDA 13.5) loads DeepSeek's
 1214 release lossless as published with pure built-in defaults (`--drafts 15`,
 `--slots 16`, `--busy-chunk 16384`, zero env overrides) and serves it on **both
@@ -18,10 +18,15 @@ three and four Sparks**:
   scheduling, lossless MXFP6 draft LM head, `C=2..4` per-sequence gate +
   `C=5..8` D-Cut (`ratio=0.25`, `min_seqs=5`, `1:15,2:5,4:3,8:5,16:3` ladder),
   `16K` C4 decode-share, calibrated TP=4 verify cost (`18.5,1.35,1.7,2.8` /
-  `18.5,1.35`), graphed stop-on-arrival L2 weight prefetch, 40-CTA 1-wave
-  vectorized fused HC, `9.08M` live KV tokens (`567,392` blocks), `12/12`
-  perfect RigMark Quality, up to `16.4K` tok/s cold prefill and `3.43M` tok/s
-  warm Marconi replay (`0.008–0.137 s`).
+  `18.5,1.35`), batched on-GPU BF16 verify sampling (`sample_bf16_batch`,
+  `32.8–39.5 µs` across `R=1..32` at `V=129,280`) with overlapped speculative
+  XGrammar bitmasks, single-gather TP `head_shares` unpack (`13.5 µs`),
+  zero-alloc fast nucleus CPU fallback + `HeadPick` hold-off, graphed
+  stop-on-arrival L2 weight prefetch, 40-CTA 1-wave vectorized fused HC,
+  `14.48M` max KV tokens (`905,144` blocks), `12/12` perfect RigMark Quality,
+  `6/6` capabilities, `96.91 tok/s` stock sampling (`253.5 tok/s` at C16,
+  `258.4 tok/s` C8 `json_object`), up to `16.52K` tok/s cold prefill and
+  `4.11M` tok/s peak warm Marconi replay (`0.007–0.130 s`).
 - **3 Sparks (TP=3 switchless RDMA chain or K3 triangle ring)**: 32,768-row CED
   prefill aligned to `held.total * 16` (`32,784` rows keeping `Layer::owned()`,
   CQSP-64, and pipelined AllGather/ReduceScatter active), zero-forward 3-rank
@@ -35,20 +40,24 @@ three and four Sparks**:
   262K-slot NVMe row cache, 256-slot Marconi prefill-only tail+branch prefix
   cache (1.5 GiB bounded host aux + 16 GiB O_DIRECT NVMe spill tier +
   cached-chunk fast-skip + exact-hit direct resume + exact-leaf `cached_tokens`
-  API usage reporting), speculative thinking (`ATLAS_MTP_SPEC_THINK=1`) and
-  strict-grammar decode (`ATLAS_STRICT_SPEC=1`) with forced DSML tool calling
-  (`tool_choice: "required"` and named functions), GPU-argmax `<think>` fast
-  path preserved under the 5-repeat think-loop watchdog, `2,042 MiB/node`
-  `DISPLAY_FRM` display carveout NVML accounting, native FP4 compressed KV +
-  MXFP4 indexer storage (`3.38M` live KV tokens / `210,985` blocks at
-  `--slots 16`, `2.89M` / `180,909` blocks at `--slots 64`), lazy compressed-KV slab allocation (`SeqState::alloc_lazy`)
-  with upfront fixed-state KV budget reservation, unified `forward_multi_seq_rows`
-  routing for `>16`-seq `decode_batch` steps, stream-synchronized LRU piecewise
-  CUDA graph caches (`512`/`1024`), calibrated TP=3 DSpark tree speculation
+  API usage reporting), batched on-GPU BF16 verify sampling with overlapped
+  speculative XGrammar bitmasks and single-gather TP `head_shares` unpack
+  (`79.56 tok/s` stock sampling `+43.7%` vs `v0.7.1`, `204.3 tok/s` C8
+  `json_object` grammar with `0` minor page faults/s), speculative thinking
+  (`ATLAS_MTP_SPEC_THINK=1`) and strict-grammar decode (`ATLAS_STRICT_SPEC=1`)
+  with forced DSML tool calling (`tool_choice: "required"` and named functions),
+  GPU-argmax `<think>` fast path preserved under the 5-repeat think-loop
+  watchdog, `2,042 MiB/node` `DISPLAY_FRM` display carveout NVML accounting,
+  native FP4 compressed KV + MXFP4 indexer storage (`3.41M` live KV tokens /
+  `213,029` blocks at `--slots 16`, `2.89M` / `180,909` blocks at `--slots 64`),
+  lazy compressed-KV slab allocation (`SeqState::alloc_lazy`) with upfront
+  fixed-state KV budget reservation, unified `forward_multi_seq_rows` routing
+  for `>16`-seq `decode_batch` steps, stream-synchronized LRU piecewise CUDA
+  graph caches (`512`/`1024`), calibrated TP=3 DSpark tree speculation
   (`24.0,1.8,2.2,3.8` / `24.0,1.8`, `C=2..4` per-seq gate + `C=5..8` D-Cut
-  `0.25` with `min_seqs=5`, `1:15,2:5,4:3,8:5,16:3` ladder), configurable
-  busy prefill chunk (`--busy-chunk 4096|8192|16384`, default `16384`), and
-  glibc allocator tuning (`mallopt` + `malloc_trim`).
+  `0.25` with `min_seqs=5`, `1:15,2:5,4:3,8:5,16:3` ladder), configurable busy
+  prefill chunk (`--busy-chunk 4096|8192|16384`, default `16384`), and glibc
+  allocator tuning (`mallopt` + `malloc_trim`).
 
 Attribution: built independently in `Enntity/atlas` (AGPL-3.0-only), informed
 by DeepSeek's reference implementation (MIT), D-Cut (`arXiv:2607.14647`),

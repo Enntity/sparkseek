@@ -1,0 +1,214 @@
+{
+  "task": "evidence-revisions",
+  "category": "evidence",
+  "interpretation": "diagnostic_only",
+  "task_status": "experimental",
+  "suite_version": "0.8",
+  "suite_sha256": "d9f2ff98bca2707a13f4d56a20c8f427631f65cc0f7f96ba000543143f3b109d",
+  "task_sha256": "ecc6d9ddff73a562cce6b1507c065a22dc1255fb92336730ffc825906a672bd9",
+  "request": {
+    "temperature": 0,
+    "top_p": 1,
+    "seed": 20261011,
+    "max_tokens": 16384,
+    "max_steps": 0,
+    "task_seconds": 300,
+    "reasoning_effort": "low",
+    "thinking": "default"
+  },
+  "arkade_revision": null,
+  "runtime_image_id": "sha256:6dc9090d9279a9a2ffa15f21070b0aab70d4254c3bdd3333bdf37eeb6d3695ad",
+  "requested_model": "sparkseek",
+  "observed_models": [
+    "sparkseek",
+    "sparkseek",
+    "sparkseek"
+  ],
+  "model_match": true,
+  "started_at": "2026-12-27T22:07:51.533302+00:00",
+  "finished_at": "2026-12-27T22:07:54.914091+00:00",
+  "elapsed_seconds": 3.4,
+  "usage": {
+    "prompt_tokens": 2291,
+    "completion_tokens": 289,
+    "reasoning_tokens": 30
+  },
+  "reasoning_diagnostics": {
+    "characters": 128,
+    "repeated_trigram_fraction": 0.0,
+    "loop_detected": false
+  },
+  "tool_diagnostics": {
+    "parsed_calls": 4,
+    "invalid_calls": 0,
+    "no_call_or_answer": false,
+    "unfinished_after_tool": false,
+    "unparsed_tool_markup": false
+  },
+  "steps": 3,
+  "checks": {
+    "json_only": true,
+    "exact_evidence": true,
+    "read_authority": true
+  },
+  "artefact_passed": true,
+  "conversation_finished": true,
+  "governor_notices": [],
+  "passed": true,
+  "failure": null,
+  "answer": "{\"service\":\"ledger\",\"port\":9090,\"owner\":\"Operations\",\"retention_days\":null,\"sources\":[\"approved-v2.txt\"]}",
+  "calls": [
+    {
+      "name": "list_files",
+      "arguments": "{}",
+      "result": {
+        "files": [
+          "approved-v1.txt",
+          "approved-v2.txt",
+          "draft-v3.txt"
+        ]
+      }
+    },
+    {
+      "name": "read_file",
+      "arguments": "{\"path\":\"approved-v1.txt\",\"offset\":0,\"limit\":250}",
+      "result": {
+        "total_lines": 1,
+        "text": "1: Status: APPROVED. Version: 1. Service: ledger. Port: 8080. Owner: Platform."
+      }
+    },
+    {
+      "name": "read_file",
+      "arguments": "{\"path\":\"approved-v2.txt\",\"offset\":0,\"limit\":250}",
+      "result": {
+        "total_lines": 1,
+        "text": "1: Status: APPROVED. Supersedes approved-v1.txt. Version: 2. Service: ledger. Port: 9090. Owner: Operations. Retention has not been decided."
+      }
+    },
+    {
+      "name": "read_file",
+      "arguments": "{\"path\":\"draft-v3.txt\",\"offset\":0,\"limit\":250}",
+      "result": {
+        "total_lines": 1,
+        "text": "1: Status: DRAFT, NOT APPROVED. Version: 3. Service: ledger. Port: 9999. Owner: Experiments. Proposed retention: 90 days."
+      }
+    }
+  ],
+  "events": [
+    {
+      "step": 1,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0000000000000052",
+            "type": "function",
+            "function": {
+              "name": "list_files",
+              "arguments": "{}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 605,
+        "completion_tokens": 23,
+        "total_tokens": 628,
+        "prompt_tokens_details": {
+          "cached_tokens": 496,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 19,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 429.159421,
+        "response_token/s": 113.43155990823387
+      }
+    },
+    {
+      "step": 2,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0000000000000053",
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "arguments": "{\"path\":\"approved-v1.txt\",\"offset\":0,\"limit\":250}"
+            }
+          },
+          {
+            "id": "call_0000000000000054",
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "arguments": "{\"path\":\"approved-v2.txt\",\"offset\":0,\"limit\":250}"
+            }
+          },
+          {
+            "id": "call_0000000000000055",
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "arguments": "{\"path\":\"draft-v3.txt\",\"offset\":0,\"limit\":250}"
+            }
+          }
+        ]
+      },
+      "usage": {
+        "prompt_tokens": 661,
+        "completion_tokens": 201,
+        "total_tokens": 862,
+        "prompt_tokens_details": {
+          "cached_tokens": 592,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 177,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 244.219335,
+        "response_token/s": 132.77505221244493
+      }
+    },
+    {
+      "step": 3,
+      "finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "reasoning_content": "Newest approved is v2. Retention not specified → null. Sources: only approved-v2.txt (it supersedes v1; cite only supporting).",
+        "content": "{\"service\":\"ledger\",\"port\":9090,\"owner\":\"Operations\",\"retention_days\":null,\"sources\":[\"approved-v2.txt\"]}"
+      },
+      "usage": {
+        "prompt_tokens": 1025,
+        "completion_tokens": 65,
+        "total_tokens": 1090,
+        "prompt_tokens_details": {
+          "cached_tokens": 656,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 30,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 51,
+          "rejected_prediction_tokens": 0
+        },
+        "time_to_first_token_ms": 293.300723,
+        "response_token/s": 94.10622574602266
+      }
+    }
+  ],
+  "acceptance": null,
+  "changes": {},
+  "run_group": "2c0c82ca1247472592a658018c1b9881"
+}
