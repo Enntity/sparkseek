@@ -10,7 +10,7 @@ of [SparkGLM](https://github.com/Enntity/sparkglm) and
 a pinned engine, weights loaded as published unless an option says otherwise,
 and receipts for every claim.
 
-**Status: v0.7.2 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
+**Status: v0.8.0 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
 3 Sparks (TP=3, switchless RDMA chain or K3 triangle ring — `6/6` full
 capability probes, `11/11` API compliance, `24/24` 2-hop needles, **`79.56 tok/s`
 stock sampling at `t=1.0, p=1.0` (`+43.7%` vs `v0.7.1`)**, **`204.3 tok/s` C8
@@ -24,10 +24,12 @@ SparkModelBench Protocol 5) from the same CUDA 13.5 SM121 image and pure
 built-in defaults (`--drafts 15`, `--slots 16`, zero env overrides).** Set
 `WORKER` in `.env` to two hosts for 3 Sparks or three hosts for 4 Sparks and
 run `./start.sh` — cluster size, topology, and per-size defaults are selected
-automatically.
+automatically. The speed and quality figures here were measured on `v0.7.2`;
+`v0.8.0` changes how the weights load: experts are read in parallel, and
+[OneCopy](#onecopy) can keep the weights on one Spark.
 
-`./start.sh` prepares the pinned engine (`72c474029`,
-[Enntity/atlas](https://github.com/Enntity/atlas/tree/72c474029), built on
+`./start.sh` prepares the pinned engine (`389b2e838`,
+[Enntity/atlas](https://github.com/Enntity/atlas/tree/389b2e838), built on
 CUDA 13.5 SM121) and serves the full unmodified 1214 release with 1M-token
 context window (`3.41M` live KV tokens on 3 Sparks at default `--slots 16`,
 `2.89M` live KV tokens at `--slots 64`, and `14.48M` max KV tokens on 4 Sparks
