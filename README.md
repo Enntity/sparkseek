@@ -236,10 +236,9 @@ saves about 307 GB on each of the other Sparks; serving is the same.
 - Rank 0's copy should be on its NVMe: every rank waits for it.
 - Rank 0 serves the shards, read-only and without a password, on its fabric
   address, port 29620. Keep that link private.
-- Starting takes longer than from a copy on every Spark: in reads alone, up to
-  about 1.6 s a layer against 0.6 s
-  ([measurements](results/2026-12-28-one-copy-reads/RESULT.md)). Both are less
-  than the 3.5 s of the one-at-a-time reads they replace.
+- Starting three Sparks took 129 s, against 79 s from a copy on every Spark;
+  replies were the same and as fast
+  ([measurements](results/2026-12-28-one-copy-start/RESULT.md)).
 
 The idea is [Herlon Aguiar's (@mxfp0)](https://x.com/mxfp0/status/2137525375865426302),
 of Zero Hops, who pooled four Sparks' SSDs with BeeGFS to keep one copy of the

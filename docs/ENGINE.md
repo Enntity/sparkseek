@@ -180,8 +180,10 @@ drafter and TP layout.
 
 Enntity/atlas `32ae6ed61` (branch `claude/sparkseek-onecopy`), one commit on the
 pinned engine. It has to be pinned before this recipe's `--one-copy` works: the
-engine pinned now refuses `--serve-weights` and `--fetch-weights`. Still to do
-first: a full start on Sparks, with and without OneCopy, timed and compared.
+engine pinned now refuses `--serve-weights` and `--fetch-weights`. Started on
+three Sparks both ways: 79 s from a copy on every Spark, 129 s with OneCopy,
+the same replies ([starts](../results/2026-12-28-one-copy-start/RESULT.md)).
+Four Sparks have not been tried.
 
 - The routed experts, read one tensor at a time until now, are read eight at a
   time ([measurements](../results/2026-12-28-one-copy-reads/RESULT.md)).

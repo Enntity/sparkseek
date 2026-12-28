@@ -4,8 +4,8 @@
 How long a three-Spark rank's reads of DeepSeek-V4.1-Flash-1214's routed
 experts take, with the engine's own loader code (`read_ahead`,
 `read_deferred_slice`, `one_copy`) and no GPU. **This is not a load time**: the
-copy to the GPU and the kernels that arrange the weights there are left out,
-and no engine with this change has been started on Sparks yet. The Sparks were
+copy to the GPU and the kernels that arrange the weights there are left out.
+Whole starts are in `../2026-12-28-one-copy-start`. The Sparks were
 serving SparkSeek 0.7.2 meanwhile.
 
 | Reads of one layer's experts, one TP=3 rank | Seconds |
