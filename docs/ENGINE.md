@@ -4,8 +4,8 @@
 SparkSeek serves DeepSeek-V4.1-Flash-1214 with
 [Atlas](https://github.com/Enntity/atlas), like SparkGLM and SparkQwen. This
 page records what Atlas already has, what V4.1 needs that it does not, and the
-order the work lands in. Status as of 2026-12-27 (`v0.7.2`): the pinned engine
-(`install/atlas-source.json`, commit `72c474029`, tree `3fd4993975c6`, branch
+order the work lands in. Status as of 2026-12-28 (`v0.8.0`): the pinned engine
+(`install/atlas-source.json`, commit `389b2e838`, tree `6c643ceab823`, branch
 `upstream/deepseek-v41-flash-1214`, built on SM121 CUDA 13.5) loads DeepSeek's
 1214 release lossless as published with pure built-in defaults (`--drafts 15`,
 `--slots 16`, `--busy-chunk 16384`, zero env overrides) and serves it on **both
@@ -175,6 +175,21 @@ drafter and TP layout.
    release (96,085 tensors), NVIDIA's NVFP4 pack (188,245) and the EXL3
    2.5 bpw pack (192,496). Nothing calls it at load yet. The downloaded
    release's headers equal the pinned ones.
+
+## Parallel expert reads and OneCopy
+
+New in `v0.8.0` (`Enntity/atlas#67`). Started on three Sparks both ways: 79 s
+from a copy on every Spark, 129 s with OneCopy, the same replies
+([starts](../results/2026-12-28-one-copy-start/RESULT.md)). Four Sparks have
+not been tried.
+
+- The routed experts, read one tensor at a time until now, are read eight at a
+  time ([measurements](../results/2026-12-28-one-copy-reads/RESULT.md)).
+- OneCopy (`crates/spark-runtime/src/fast_weights/one_copy.rs`) re-implements
+  Herlon Aguiar's (@mxfp0) idea of one copy of the weights for all the Sparks
+  ([his article](https://zerohops.ai/blog/beegfs-four-sparks/)). It is in the
+  fast weight loader, so other models with more than one rank can use it. A
+  rank closes its connections to rank 0 once its model is loaded.
 
 ## Next, in order
 

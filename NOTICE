@@ -31,6 +31,14 @@ in Enntity/atlas (AGPL-3.0-only):
 - NVIDIA/hyperflare-inference, ALDRISE Engine DSV41, and Bonelli Systems Pico:
   public DGX Spark GB10 DeepSeek-V4.1-Flash engineering references and
   SparkModelBench comparator baselines.
+- Herlon Aguiar (@mxfp0 on X), Zero Hops: OneCopy re-implements his idea of
+  keeping one copy of the weights for all the Sparks and reading it over the
+  ring, with DeepSeek's Engram tables kept on each ("Can four Sparks share
+  storage faster than local NVMe?", 2026-12-28,
+  https://zerohops.ai/blog/beegfs-four-sparks/,
+  https://x.com/mxfp0/status/2137525375865426302). His setup stripes the files
+  over all four SSDs with BeeGFS; SparkSeek's engine serves them from one SSD
+  (`one_copy.rs`) and uses no code of his or of BeeGFS.
 - Alex Ellis / OpenFaaS Ltd: RigMark and RigMark Quality benchmark suites
   (https://github.com/alexellis/rigmark, https://github.com/alexellis/rigmark-quality).
 - Enntity/sparkgov: dynamic DGX Spark GPU frequency/thermal governor used

@@ -20,17 +20,19 @@
 #   --busy-chunk N      tokens per prefill chunk during decode (4096, 8192 or 16384)
 #   --prefill-rows N    rows a prefill pass runs together (PREFILL_ROWS; 32768)
 #   --context N         the longest sequence, in tokens (CONTEXT; 1048576)
+#   --one-copy          keep the weights on this Spark only; the others read them
+#                       from it as they start (ONE_COPY=1)
 #   --port N            the API's port on rank 0 (PORT; 8894)
 #
 # Adapted from SparkGLM's start.sh (AGPL-3.0-only).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 if [[ ${1:-} == --version ]]; then exec python3 install/serve.py --version; fi
-usage() { sed -n '6,22p' "$0" >&2; exit 2; }
+usage() { sed -n '6,25p' "$0" >&2; exit 2; }
 if [[ -f .env ]]; then set -a; . ./.env; set +a; fi
 SPARKS=${SPARKS:-} DRAFTS=${DRAFTS:-15} PREFILL_ROWS=${PREFILL_ROWS:-}
 CONTEXT=${CONTEXT:-1048576} PORT=${PORT:-8894}
-SLOTS=${SLOTS:-16} BUSY_CHUNK=${BUSY_CHUNK:-16384}
+SLOTS=${SLOTS:-16} BUSY_CHUNK=${BUSY_CHUNK:-16384} ONE_COPY=${ONE_COPY:-0}
 words=()
 while (($#)); do
   case $1 in
@@ -46,6 +48,7 @@ while (($#)); do
         --port) PORT=$2 ;;
       esac
       shift 2 ;;
+    --one-copy) ONE_COPY=1; shift ;;
     -*) usage ;;
     *) words+=("$1"); shift ;;
   esac
@@ -69,7 +72,7 @@ fi
 
 # The image's own check of the options (install/serve.py), before anything starts.
 check_options() {
-  SPARKSEEK_SLOTS=$SLOTS SPARKSEEK_BUSY_CHUNK=$BUSY_CHUNK SPARKSEEK_SPARKS=$1 SPARKSEEK_DRAFTS=$DRAFTS SPARKSEEK_PREFILL_ROWS=$PREFILL_ROWS \
+  SPARKSEEK_ONE_COPY=$ONE_COPY SPARKSEEK_SLOTS=$SLOTS SPARKSEEK_BUSY_CHUNK=$BUSY_CHUNK SPARKSEEK_SPARKS=$1 SPARKSEEK_DRAFTS=$DRAFTS SPARKSEEK_PREFILL_ROWS=$PREFILL_ROWS \
     SPARKSEEK_CONTEXT=$CONTEXT SPARKSEEK_PORT=$PORT python3 install/serve.py --check
 }
 check_options "$SPARKS" || exit 2
@@ -79,10 +82,11 @@ if ((${#workers[@]} != SPARKS - 1)); then
 fi
 MODEL_ROOT=${MODEL_ROOT:-$HOME/models/sparkseek}
 IMAGE=${IMAGE:-}
-# DeepSeek's release as published, at the revision install/checkpoints.json pins.
-CHECKPOINT=$(python3 -c 'import json, sys
+# DeepSeek's release as published, at the revision install/checkpoints.json pins,
+# and the shards with its Engram tables, which every rank reads as it serves.
+read -r CHECKPOINT ENGRAM < <(python3 -c 'import json, sys
 pin = json.load(open(sys.argv[1]))["checkpoints"]["deepseek-fp8-mxfp4"]
-print(pin["repo"] + "@" + pin["revision"])' install/checkpoints.json)
+print(pin["repo"] + "@" + pin["revision"], *pin["engram_files"])' install/checkpoints.json)
 API=http://127.0.0.1:$PORT
 NAME=atlas-sparkseek-rank
 
@@ -165,11 +169,18 @@ hf_download() {  # repo revision dir; uses a throwaway container when hf is not 
 
 # One ssh stream moves ~0.5 GB/s; eight parallel streams fill ~3.5 GB/s of the
 # cable. The final rsync picks up the small files and anything left over.
+# With ONE_COPY the only shards copied are the Engram tables'.
 copy_to() {  # worker, directory name under MODEL_ROOT
+  local which=() filters=() file
+  if ((ONE_COPY)); then
+    which=('(' ! -name '*.safetensors')
+    for file in $ENGRAM; do which+=(-o -name "$file"); filters+=(--include "$file"); done
+    which+=(')') filters+=(--exclude '*.safetensors')
+  fi
   on "$1" mkdir -p "$MODEL_ROOT"
-  (cd "$MODEL_ROOT" && find "$2" -type f -size +64M ! -name '*.incomplete' -print0) |
+  (cd "$MODEL_ROOT" && find "$2" -type f -size +64M ! -name '*.incomplete' ${which[@]+"${which[@]}"} -print0) |
     xargs -0 -P8 -I{} rsync -aR -e 'ssh -c aes128-gcm@openssh.com' "$MODEL_ROOT/./{}" "$1:$MODEL_ROOT/"
-  rsync -a --exclude "*.incomplete" "$MODEL_ROOT/$2" "$1:$MODEL_ROOT/"
+  rsync -a --exclude "*.incomplete" ${filters[@]+"${filters[@]}"} "$MODEL_ROOT/$2" "$1:$MODEL_ROOT/"
 }
 
 # Where the checkpoint is: the same absolute path on every Spark.
@@ -190,10 +201,12 @@ has_checkpoint() {  # here or a worker
 }
 
 # Download the pinned release once, then mirror it to the workers. The marker
-# is written only after every copy is complete. With CHECKPOINT_DIR, .env names
-# a copy every Spark already has: nothing is fetched, only looked for.
+# is written only after every copy is complete, and says when the workers were
+# given one-copy's share of it, so that serving without it copies the rest.
+# With CHECKPOINT_DIR, .env names a copy every Spark already has: nothing is
+# fetched, only looked for.
 download() {
-  local repo=${CHECKPOINT%@*} revision=${CHECKPOINT#*@} host
+  local repo=${CHECKPOINT%@*} revision=${CHECKPOINT#*@} host have
   if [[ -n ${CHECKPOINT_DIR:-} ]]; then
     for host in here "${workers[@]}"; do
       has_checkpoint "$host" ||
@@ -202,9 +215,11 @@ download() {
     say "checkpoint $checkpoint on every Spark (CHECKPOINT_DIR)"
     return
   fi
-  [[ $(cat "$checkpoint/.sparkseek-revision" 2>/dev/null) == "$revision" ]] && return
+  have=$(cat "$checkpoint/.sparkseek-revision" 2>/dev/null || true)
+  [[ $have == "$revision" ]] && return
+  ((ONE_COPY)) && { revision+=' one-copy'; [[ $have == "$revision" ]] && return; }
   say "download $repo @ $revision"
-  hf_download "$repo" "$revision" "$checkpoint"
+  hf_download "$repo" "${revision% one-copy}" "$checkpoint"
   for host in "${workers[@]}"; do say "copy $repo to $host:$MODEL_ROOT"; copy_to "$host" "${checkpoint##*/}"; done
   echo "$revision" > "$checkpoint/.sparkseek-revision"
 }
@@ -223,7 +238,7 @@ worker_logs() { on "$1" "docker logs ${*:2} \$(docker ps -aq --filter name=$NAME
 serve() {
   local common rank host kind iface leader left right args i
   common=(--checkpoint "$checkpoint" --image "$IMAGE" --sparks "$SPARKS" --drafts "$DRAFTS"
-          --slots "$SLOTS" --busy-chunk "$BUSY_CHUNK" --prefill-rows "$PREFILL_ROWS" --context "$CONTEXT" --port "$PORT")
+          --slots "$SLOTS" --busy-chunk "$BUSY_CHUNK" --prefill-rows "$PREFILL_ROWS" --context "$CONTEXT" --port "$PORT" --one-copy "$ONE_COPY")
   stop
   say "start $SPARKS ranks on ${workers[*]}, then rank 0 here (drafts $DRAFTS, prefill rows $PREFILL_ROWS, context $CONTEXT)"
   while read -r rank host kind iface leader left right; do
@@ -232,7 +247,7 @@ serve() {
     if ((host)); then script_on "${workers[host - 1]}" install/start-node.sh "${args[@]}"
     else install/start-node.sh "${args[@]}"; fi
   done < <(sort -rn <<< "$plan")
-  say "loading: every rank reads its part of the weights"
+  say "loading: every rank reads its part of the weights$( ((ONE_COPY)) && echo ", from this Spark where it has none")"
   for ((i = 0; i < 180; i++)); do
     if curl -sf "$API/health" >/dev/null; then
       curl -fsS --max-time 300 "$API/v1/chat/completions" -H 'Content-Type: application/json' -d '{"model": "sparkseek",

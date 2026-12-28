@@ -1,0 +1,6 @@
+# Three-Spark chain, 16 slots, 15 drafts, 1,048,576 context. Seconds from the last container's start to a healthy API.
+# One start each. sha256 (first 12) of the reply at temperature 0, thinking off: code / prose, first and repeated.
+0.7.2     engine 72c474029  rank 0 on a USB SSD, ranks 1-2 on NVMe   217 s   9ff313be7caa c7af23c61068 9ace339709fb   code 109 prose 61, 62 tok/s
+parallel  engine 32ae6ed61  every rank on its own NVMe                79 s   9ff313be7caa c7af23c61068 9ace339709fb   code 106 prose 60, 61 tok/s
+OneCopy   engine 32ae6ed61  rank 0 on NVMe, ranks 1-2 fetching       129 s   9ff313be7caa c7af23c61068 9ace339709fb   code 107 prose 60, 62 tok/s
+# "What is the capital of Australia?", 47*89, 17*23 with thinking and a get_weather tool call: right and the same in all three.

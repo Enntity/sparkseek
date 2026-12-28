@@ -21,6 +21,7 @@ DEFAULT_ROWS = {3: '32768', 4: '32768'}
 ALLOWED_ROWS = {3: (8192, 12288, 16384, 32768), 4: (8192, 12288, 16384, 32768)}
 DEFAULTS = {'SPARKSEEK_SPARKS': '4', 'SPARKSEEK_DRAFTS': '15', 'SPARKSEEK_PREFILL_ROWS': '32768',
             'SPARKSEEK_CONTEXT': '1048576', 'SPARKSEEK_PORT': '8894', 'SPARKSEEK_TOPOLOGY': 'ring'}
+ONE_COPY_PORT = 29620  # rank 0's weights, on the fabric address (MASTER_PORT and the two after it are taken)
 DEVICE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*')
 
 # RDMA fabric between the ranks (four-Spark ring, or three-Spark chain/ring).
@@ -179,8 +180,11 @@ def options(environ):
     chunk = number(environ, 'SPARKSEEK_BUSY_CHUNK', '--busy-chunk', default='16384')
     if chunk not in (4096, 8192, 16384):
         raise ValueError('--busy-chunk must be 4096, 8192 or 16384')
-    return {'slots': slots, 'busy_chunk': chunk, 'sparks': sparks, 'topology': topology, 'drafts': drafts,
-            'prefill_rows': rows, 'context': context, 'port': port}
+    one_copy = number(environ, 'SPARKSEEK_ONE_COPY', '--one-copy', default='0')
+    if one_copy not in (0, 1):
+        raise ValueError('ONE_COPY must be 0 or 1')
+    return {'one_copy': bool(one_copy), 'slots': slots, 'busy_chunk': chunk, 'sparks': sparks,
+            'topology': topology, 'drafts': drafts, 'prefill_rows': rows, 'context': context, 'port': port}
 
 
 def fabric_rails(environ, rank, sparks, topology):
@@ -277,6 +281,8 @@ def launch(environ):
              '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
              '--request-timeout', '0', '--enable-prefix-caching',
              '--ssm-cache-slots', '256']
+    if chosen['one_copy']:
+        argv += ['--fetch-weights' if rank else '--serve-weights', f'{master}:{ONE_COPY_PORT}']
     if chosen['drafts']:
         d = chosen['drafts']
         ladder = f'1:{d},2:{min(d, 5)},4:{min(d, 3)},8:{min(d, 5)},16:{min(d, 3)}'

@@ -82,10 +82,10 @@ class NodeLaunch(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             _, start = fake_node(Path(tmp))
             run, calls = start('--drafts', '0', '--prefill-rows', '16384', '--context', '65536',
-                               '--port', '9000', '--name', 'trial')
+                               '--port', '9000', '--one-copy', '1', '--name', 'trial')
             self.assertEqual(run.returncode, 0, run.stderr)
             for want in ('--name trial ', '-e SPARKSEEK_DRAFTS=0 ', '-e SPARKSEEK_PREFILL_ROWS=16384 ',
-                         '-e SPARKSEEK_CONTEXT=65536 ', '-e SPARKSEEK_PORT=9000 '):
+                         '-e SPARKSEEK_CONTEXT=65536 ', '-e SPARKSEEK_PORT=9000 ', '-e SPARKSEEK_ONE_COPY=1 '):
                 self.assertIn(want, calls[0])
 
     def test_three_spark_chain_and_ring_node_launches(self):
