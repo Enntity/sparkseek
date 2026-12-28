@@ -176,6 +176,20 @@ drafter and TP layout.
    2.5 bpw pack (192,496). Nothing calls it at load yet. The downloaded
    release's headers equal the pinned ones.
 
+## Waiting for the next pin: parallel expert reads and OneCopy
+
+Enntity/atlas `32ae6ed61` (branch `claude/sparkseek-onecopy`), one commit on the
+pinned engine. It has to be pinned before this recipe's `--one-copy` works: the
+engine pinned now refuses `--serve-weights` and `--fetch-weights`. Still to do
+first: a full start on Sparks, with and without OneCopy, timed and compared.
+
+- The routed experts, read one tensor at a time until now, are read eight at a
+  time ([measurements](../results/2026-12-28-one-copy-reads/RESULT.md)).
+- OneCopy (`crates/spark-runtime/src/fast_weights/one_copy.rs`) re-implements
+  Herlon Aguiar's (@mxfp0) idea of one copy of the weights for all the Sparks
+  ([his article](https://zerohops.ai/blog/beegfs-four-sparks/)). It is in the
+  fast weight loader, so other models with more than one rank can use it.
+
 ## Next, in order
 
 Each step names the check that accepts it. "Spark" marks a check that needs

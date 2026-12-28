@@ -16,7 +16,7 @@ usage: start-node.sh --rank 0-3 --leader-address IP --fabric-interface IFACE
                      --checkpoint DIR --image TAG
                      [--sparks 3|4] [--topology ring|chain]
                      [--drafts 0-15] [--prefill-rows 8192|12288|16384|32768] [--context TOKENS]
-                     [--port PORT] [--cuda-cache DIR] [--name NAME]
+                     [--one-copy 0|1] [--port PORT] [--cuda-cache DIR] [--name NAME]
 
   --leader-address   rank 0's IPv4 address on the fabric; every rank must reach it
   --fabric-interface this node's network interface for the ranks' startup traffic
@@ -33,13 +33,15 @@ usage: start-node.sh --rank 0-3 --leader-address IP --fabric-interface IFACE
   --busy-chunk       prefill chunk during active decoding (4096, 8192 or 16384)
   --prefill-rows     rows a prefill pass runs together (default 32768)
   --context          the longest sequence, in tokens (default 1048576)
+  --one-copy         1: rank 0 serves the checkpoint's shards to the ranks whose
+                     checkpoint directory lacks them (default 0); the same on every rank
   --port             rank 0's API port (default 8894); rank R listens on PORT + R
   --cuda-cache       persistent CUDA JIT cache (default: ~/.cache/atlas-cuda)
 EOF
   exit 2
 }
 rank="" leader="" iface="" left_hca="" right_hca="" checkpoint="" image=""
-slots=16 busy_chunk=16384 sparks=4 topology=ring drafts=15 rows="" context=1048576 port=8894
+slots=16 busy_chunk=16384 sparks=4 topology=ring drafts=15 rows="" context=1048576 port=8894 one_copy=0
 cache="$HOME/.cache/atlas-cuda" name=""
 while [[ $# -gt 0 ]]; do
   [[ $# -ge 2 ]] || usage
@@ -58,6 +60,7 @@ while [[ $# -gt 0 ]]; do
     --drafts) drafts=$2 ;;
     --prefill-rows) rows=$2 ;;
     --context) context=$2 ;;
+    --one-copy) one_copy=$2 ;;
     --port) port=$2 ;;
     --cuda-cache) cache=$2 ;;
     --name) name=$2 ;;
@@ -72,8 +75,8 @@ if [[ -z $rows ]]; then
   rows=32768
 fi
 # The image checks their ranges (serve.py); here they only have to be numbers.
-for value in "$slots" "$busy_chunk" "$drafts" "$rows" "$context" "$port"; do
-  [[ $value =~ ^[0-9]{1,8}$ ]] || { echo "--slots, --busy-chunk, --drafts, --prefill-rows, --context and --port take whole numbers" >&2; exit 2; }
+for value in "$slots" "$busy_chunk" "$drafts" "$rows" "$context" "$port" "$one_copy"; do
+  [[ $value =~ ^[0-9]{1,8}$ ]] || { echo "--slots, --busy-chunk, --drafts, --prefill-rows, --context, --one-copy and --port take whole numbers" >&2; exit 2; }
 done
 
 sysfs=${FABRIC_SYSFS:-/sys/class/infiniband}
@@ -157,6 +160,7 @@ docker run -d --name "$name" --restart no --network host --ipc host \
   -e SPARKSEEK_SLOTS="$slots" -e SPARKSEEK_BUSY_CHUNK="$busy_chunk" \
   -e SPARKSEEK_DRAFTS="$drafts" -e SPARKSEEK_PREFILL_ROWS="$rows" \
   -e SPARKSEEK_CONTEXT="$context" -e SPARKSEEK_PORT="$port" \
+  -e SPARKSEEK_ONE_COPY="$one_copy" \
   -e SPARKSEEK_SSM_TIER_DIR=/var/cache/sparkseek-ssm-tier \
   -e CUDA_CACHE_PATH=/atlas-cuda-cache -e CUDA_CACHE_MAXSIZE=4294967296 \
   "$image"

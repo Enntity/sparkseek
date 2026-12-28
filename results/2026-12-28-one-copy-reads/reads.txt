@@ -1,0 +1,19 @@
+# RANK reads its part of LAYERS (first+count) with N reader threads. "sum" is over the bytes kept, in order.
+## the home's own NVMe, SparkSeek 0.7.2 serving on the same Sparks
+home  part 1/3 layers 6+1 readers 1: 4.01 GB read, 2.41 GB kept, 3.53 s, 1.14 GB/s, 3.53 s/layer, sum bf3e05295f58a8b2
+home  part 1/3 layers 6+3 readers 16: stopped by the benchmark's own guard (1.68 GB of memory available)
+home  part 1/3 layers 6+3 readers 8: 12.03 GB read, 7.22 GB kept, 1.77 s, 6.79 GB/s, 0.59 s/layer, sum 2ded187315131bd4
+home  part 0/3 layers 18+3 readers 8: 12.03 GB read, 7.22 GB kept, 1.63 s, 7.40 GB/s, 0.54 s/layer, sum 7ad1664b349be6a0
+home  part 2/3 layers 22+3 readers 8: 12.03 GB read, 7.22 GB kept, 1.96 s, 6.13 GB/s, 0.65 s/layer, sum 727d6f6c31a0d097
+## OneCopy: one rank without the shards, over one direct cable
+away  part 1/3 layers 6+1 readers 16: 4.01 GB read, 2.41 GB kept, 1.07 s, 3.75 GB/s, 1.07 s/layer, sum bf3e05295f58a8b2
+away  part 0/3 layers 10+3 readers 16: 12.03 GB read, 7.22 GB kept, 2.51 s, 4.79 GB/s, 0.84 s/layer, sum ef6e6850938d7e16
+away  part 0/3 layers 10+3 readers 32: 12.03 GB read, 7.22 GB kept, 2.86 s, 4.21 GB/s, 0.95 s/layer, sum ef6e6850938d7e16
+away  part 0/3 layers 18+3 readers 8: 12.03 GB read, 7.22 GB kept, 3.09 s, 3.90 GB/s, 1.03 s/layer, sum 7ad1664b349be6a0
+## OneCopy: the home and one away rank at once
+home  part 0/3 layers 14+2 readers 16: 8.02 GB read, 4.81 GB kept, 1.40 s, 5.73 GB/s, 0.70 s/layer, sum 086489293dcffaf5
+away  part 1/3 layers 14+2 readers 16: 8.02 GB read, 4.81 GB kept, 2.00 s, 4.01 GB/s, 1.00 s/layer, sum 7b77df75d5bcaab3
+## OneCopy: the home and two away ranks at once, both away ranks on one Spark and one cable
+home  part 0/3 layers 22+3 readers 8: 12.03 GB read, 7.22 GB kept, 2.35 s, 5.12 GB/s, 0.78 s/layer, sum 80079b5814192a62
+away  part 1/3 layers 22+3 readers 8: 12.03 GB read, 7.22 GB kept, 4.59 s, 2.62 GB/s, 1.53 s/layer, sum 37f2c57b08edbaea
+away  part 2/3 layers 22+3 readers 8: 12.03 GB read, 7.22 GB kept, 4.71 s, 2.55 GB/s, 1.57 s/layer, sum 727d6f6c31a0d097

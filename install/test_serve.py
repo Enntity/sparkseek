@@ -104,6 +104,19 @@ class LaunchContract(unittest.TestCase):
         self.assertEqual(argv[argv.index('--max-num-seqs') + 1], '16')
         self.assertEqual(argv[argv.index('--max-batch-size') + 1], '16')
 
+    def test_one_copy_serves_from_rank_0_and_fetches_elsewhere(self):
+        for sparks in ('4', '3'):
+            for rank in range(int(sparks)):
+                argv, _ = serve.launch(environment(NODE_RANK=str(rank), SPARKSEEK_SPARKS=sparks, SPARKSEEK_ONE_COPY='1'))
+                role, other = ('--fetch-weights', '--serve-weights') if rank else ('--serve-weights', '--fetch-weights')
+                address = argv[argv.index('--master-addr') + 1]
+                self.assertEqual(argv[argv.index(role) + 1], f'{address}:29620')
+                self.assertNotIn(other, argv)
+        for off in ({}, {'SPARKSEEK_ONE_COPY': '0'}):
+            self.assertFalse([a for a in serve.launch(environment(**off))[0] if a.endswith('-weights')])
+        with self.assertRaisesRegex(ValueError, 'ONE_COPY must be 0 or 1'):
+            serve.launch(environment(SPARKSEEK_ONE_COPY='2'))
+
     def test_no_drafts_leaves_the_draft_head_and_its_switches_out(self):
         argv, env = serve.launch(environment(SPARKSEEK_DRAFTS='0', ATLAS_DSV41_DRAFT='1',
                                              ATLAS_NO_MTP_K_LADDER='0', ATLAS_MTP_GATE_FORCE='1',
@@ -242,13 +255,13 @@ class LaunchContract(unittest.TestCase):
 
 class Options(unittest.TestCase):
     def test_defaults(self):
-        self.assertEqual(serve.options({}), {'sparks': 4, 'topology': 'ring', 'drafts': 15,
+        self.assertEqual(serve.options({}), {'one_copy': False, 'sparks': 4, 'topology': 'ring', 'drafts': 15,
                                              'slots': 16, 'busy_chunk': 16384, 'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
         self.assertEqual(serve.options({'SPARKSEEK_SPARKS': '3'}),
-                         {'sparks': 3, 'topology': 'ring', 'drafts': 15,
+                         {'one_copy': False, 'sparks': 3, 'topology': 'ring', 'drafts': 15,
                           'slots': 16, 'busy_chunk': 16384, 'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
         self.assertEqual(serve.options({'SPARKSEEK_SPARKS': '3', 'SPARKSEEK_TOPOLOGY': 'chain'}),
-                         {'sparks': 3, 'topology': 'chain', 'drafts': 15,
+                         {'one_copy': False, 'sparks': 3, 'topology': 'chain', 'drafts': 15,
                           'slots': 16, 'busy_chunk': 16384, 'prefill_rows': 32768, 'context': 1048576, 'port': 8894})
         # An empty value is the default, as an unset one.
         self.assertEqual(serve.options({'SPARKSEEK_DRAFTS': ''})['drafts'], 15)

@@ -43,7 +43,7 @@ class Result:
         self.marker = self.marker.read_text() if self.marker.exists() else None
 
 
-def run_start(*arguments, env_text='WORKER="b c d"\n', hosts=HOSTS, smoke=OK, downloaded=True,
+def run_start(*arguments, env_text='WORKER="b c d"\n', hosts=HOSTS, smoke=OK, downloaded=True, marker=REVISION,
               elsewhere=False, **extra):
     """start.sh with these arguments and .env. `downloaded` leaves the release under
     MODEL_ROOT with its marker; `elsewhere` puts a copy at {root}/copy instead."""
@@ -64,7 +64,7 @@ def run_start(*arguments, env_text='WORKER="b c d"\n', hosts=HOSTS, smoke=OK, do
             release.mkdir(parents=True)
             (release/'config.json').write_text('{}')
         if downloaded and not elsewhere:
-            (release/'.sparkseek-revision').write_text(REVISION + '\n')
+            (release/'.sparkseek-revision').write_text(marker + '\n')
         (root/'inventory').mkdir()
         sysfs = root/'sysfs'
         for host, ports in hosts.items():
@@ -86,7 +86,7 @@ def run_start(*arguments, env_text='WORKER="b c d"\n', hosts=HOSTS, smoke=OK, do
             (bindir/name).chmod(0o755)
         env = {k: v for k, v in os.environ.items()
                if k not in ('WORKER', 'SPARKS', 'DRAFTS', 'PREFILL_ROWS', 'CONTEXT', 'PORT',
-                            'CHECKPOINT_DIR', 'BUILD', 'CLOCK_CAP')}
+                            'CHECKPOINT_DIR', 'BUILD', 'CLOCK_CAP', 'ONE_COPY')}
         env.update(PATH=f'{bindir}:{os.environ["PATH"]}', MODEL_ROOT=str(root/'models'), IMAGE='test-image',
                    FABRIC_SYSFS=str(sysfs), HOME=str(root), CALLS=str(calls), INVENTORY=str(root/'inventory'),
                    MISSING_ON='', SMOKE_RESPONSE=smoke if isinstance(smoke, str) else json.dumps(smoke))
@@ -270,6 +270,31 @@ class Checkpoint(unittest.TestCase):
         # The marker is written after every copy; with it, nothing is fetched again.
         self.assertEqual(result.marker, REVISION + '\n')
         self.assertEqual(result.runs, [])
+
+    def test_one_copy_gives_the_workers_everything_but_the_weights_rank_0_serves(self):
+        engram = ['model-00047-of-00048.safetensors', 'model-00048-of-00048.safetensors']
+        filters = ''.join(f'--include {name} ' for name in engram) + '--exclude *.safetensors '
+        result, root = run_start('--one-copy', downloaded=False)
+        self.assertEqual(result.code, 0, result.err)
+        release = root/'models'/REPO.replace('/', '--')
+        self.assertEqual(result.hf, [f'download {REPO} --revision {REVISION} --local-dir {release}'])
+        self.assertEqual(result.rsync, [f'-a --exclude *.incomplete {filters}{release} {host}:{root}/models/'
+                                        for host in 'bcd'])
+        self.assertEqual({setting(c, 'SPARKSEEK_ONE_COPY') for c in result.runs}, {'1'})
+        self.assertEqual(result.marker, REVISION + ' one-copy\n')
+
+    def test_the_marker_says_what_the_workers_were_given(self):
+        for marker, one_copy, copies in ((REVISION, '1', 0), (REVISION + ' one-copy', '1', 0),
+                                         (REVISION + ' one-copy', '0', 3), ('older', '1', 3)):
+            with self.subTest(marker=marker, one_copy=one_copy):
+                result, _ = run_start(env_text=f'WORKER="b c d"\nONE_COPY={one_copy}\n', marker=marker)
+                self.assertEqual(result.code, 0, result.err)
+                self.assertEqual(len(result.rsync), copies)
+                self.assertEqual({setting(c, 'SPARKSEEK_ONE_COPY') for c in result.runs}, {one_copy})
+                self.assertEqual(any('--exclude *.safetensors' in line for line in result.rsync),
+                                 one_copy == '1' and copies > 0)
+        result, _ = run_start(env_text='WORKER="b c d"\nONE_COPY=yes\n')
+        self.assertEqual((result.code, result.runs), (2, []))
 
     def test_env_can_name_a_copy_every_spark_already_has(self):
         result, root = run_start(env_text='WORKER="b c d"\nCHECKPOINT_DIR={root}/copy\n', elsewhere=True)

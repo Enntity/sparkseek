@@ -122,6 +122,7 @@ cp .env.example .env      # set WORKER to 2 Sparks (TP=3) or 3 Sparks (TP=4)
   the Spark that runs `start.sh` to the workers, whose users can run `docker`.
 - About 510 GB free on each Spark's own NVMe for the checkpoint, or an
   existing copy at the same path on every Spark (`CHECKPOINT_DIR` in `.env`).
+  With [OneCopy](#onecopy) the other Sparks need about 203 GB.
 - Nothing else using the GPUs' memory (especially on 3 Sparks, where weights
   take ~99 GiB per rank). GB10 memory is shared with the host.
 - The GPU clock governed or capped on every Spark: install
@@ -174,6 +175,7 @@ Each is a `start.sh` option and a line in `.env`; the command line wins.
 | `--busy-chunk N` | `BUSY_CHUNK` | 16384 | Prefill chunk size in tokens while other sequences are actively decoding (`4096`, `8192`, or `16384`). Solo prefill still uses `PREFILL_ROWS`. |
 | `--prefill-rows N` | `PREFILL_ROWS` | 32768 | Rows a prefill pass runs together: `8192`, `12288`, `16384`, or `32768` on both 3 Sparks and 4 Sparks. |
 | `--context N` | `CONTEXT` | 1048576 | The longest sequence, prompt and reply, in tokens; at most the model's 1,048,576. |
+| `--one-copy` | `ONE_COPY` | 0 | `ONE_COPY=1` keeps the weights on rank 0's Spark only: see [OneCopy](#onecopy). |
 | `--port N` | `PORT` | 8894 | The API's port on rank 0. Rank R also listens on this port + R, on its own loopback. |
 
 [`.env.example`](.env.example) lists the rest: where the weights live, the
@@ -217,6 +219,33 @@ exact-hit direct Marconi resume, and `512/1024` CUDA graph caches). Live agreed
 KV capacity is **7,109,856 tokens** (444,366 blocks — `6.78×` 1M-context
 concurrency, `10.4×` `v0.5.0`), with `0 kB` process swap across all three ranks,
 leaving the fourth Spark free for other workloads.
+
+## OneCopy
+
+By default every Spark holds the whole release, about 510 GB. With
+`./start.sh --one-copy` only the Spark that runs `start.sh` (rank 0) does. The
+others read their part of the weights from it over the fabric while they start,
+and keep the Engram tables, about 203 GB, because every token reads those. That
+saves about 307 GB on each of the other Sparks; serving is the same.
+
+- Nothing is deleted. A Spark that already has a shard reads its own, so to
+  free the space, remove the shards on the other Sparks yourself: every
+  `model-*.safetensors` but the two in `engram_files` in
+  [`install/checkpoints.json`](install/checkpoints.json). They cannot start
+  without rank 0's copy after that.
+- Rank 0's copy should be on its NVMe: every rank waits for it.
+- Rank 0 serves the shards, read-only and without a password, on its fabric
+  address, port 29620. Keep that link private.
+- Starting takes longer than from a copy on every Spark: in reads alone, up to
+  about 1.6 s a layer against 0.6 s
+  ([measurements](results/2026-12-28-one-copy-reads/RESULT.md)). Both are less
+  than the 3.5 s of the one-at-a-time reads they replace.
+
+The idea is [Herlon Aguiar's (@mxfp0)](https://x.com/mxfp0/status/2137525375865426302),
+of Zero Hops, who pooled four Sparks' SSDs with BeeGFS to keep one copy of the
+weights: [Can four Sparks share storage faster than local NVMe?](https://zerohops.ai/blog/beegfs-four-sparks/)
+OneCopy re-implements it inside the engine, with one SSD in place of the pool
+and nothing to install.
 
 ## What fits
 
