@@ -10,7 +10,7 @@ of [SparkGLM](https://github.com/Enntity/sparkglm) and
 a pinned engine, weights loaded as published unless an option says otherwise,
 and receipts for every claim.
 
-**Status: v0.8.0 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
+**Status: v0.8.1 serves DeepSeek-V4.1-Flash-1214 lossless as published on both
 3 Sparks (TP=3, switchless RDMA chain or K3 triangle ring — `6/6` full
 capability probes, `11/11` API compliance, `24/24` 2-hop needles, **`79.56 tok/s`
 stock sampling at `t=1.0, p=1.0` (`+43.7%` vs `v0.7.1`)**, **`204.3 tok/s` C8
@@ -25,17 +25,20 @@ built-in defaults (`--drafts 15`, `--slots 16`, zero env overrides).** Set
 `WORKER` in `.env` to two hosts for 3 Sparks or three hosts for 4 Sparks and
 run `./start.sh` — cluster size, topology, and per-size defaults are selected
 automatically. The speed and quality figures here were measured on `v0.7.2`;
-`v0.8.0` changes how the weights load: experts are read in parallel, and
-[OneCopy](#onecopy) can keep the weights on one Spark.
+`v0.8.0` added parallel expert reads and [OneCopy](#onecopy) (weights on one
+Spark), and `v0.8.1` maximizes live KV capacity under OneCopy (`4.77M` agreed
+live KV tokens on 3 Sparks, `+83.1%` vs `v0.8.0`, with zero dead `PagedKvCache`
+allocations, pre-KV OneCopy hang-up + glibc heap trim, `64 KiB` mmap/trim
+threshold, and TP=3 `--gpu-memory-utilization 0.985`).
 
-`./start.sh` prepares the pinned engine (`389b2e838`,
-[Enntity/atlas](https://github.com/Enntity/atlas/tree/389b2e838), built on
+`./start.sh` prepares the pinned engine (`1b1f6e314`,
+[Enntity/atlas](https://github.com/Enntity/atlas/tree/1b1f6e314), built on
 CUDA 13.5 SM121) and serves the full unmodified 1214 release with 1M-token
-context window (`3.41M` live KV tokens on 3 Sparks at default `--slots 16`,
-`2.89M` live KV tokens at `--slots 64`, and `14.48M` max KV tokens on 4 Sparks
-via native FP4 compressed KV + MXFP4 indexer storage, reversible lossless
-1-bit compact L3 expert scales, and `2,042 MiB/node` `DISPLAY_FRM` display
-carveout reclamation), batched on-GPU BF16 verify sampling (`sample_bf16_batch`,
+context window (`4.77M` live KV tokens on 3 Sparks under OneCopy at default
+`--slots 16`, `2.89M+` live KV tokens at `--slots 64`, and `14.48M` max KV
+tokens on 4 Sparks via zero-alloc logical `PagedKvCache` + native FP4
+compressed KV + MXFP4 indexer storage, reversible lossless 1-bit compact L3
+expert scales, and `2,042 MiB/node` `DISPLAY_FRM` display carveout reclamation), batched on-GPU BF16 verify sampling (`sample_bf16_batch`,
 `32.8–39.5 µs` for `R=1..32` at `V=129,280`) with overlapped speculative
 XGrammar bitmasks, single-gather TP `head_shares` unpack (`13.5 µs`),
 zero-allocation CPU fallback + `HeadPick` hold-off (eliminating host page-fault
@@ -240,7 +243,11 @@ saves about 307 GB on each of the other Sparks; serving is the same.
   address, port 29620. Keep that link private.
 - Starting three Sparks took 129 s, against 79 s from a copy on every Spark;
   replies were the same and as fast
-  ([measurements](results/2026-12-28-one-copy-start/RESULT.md)).
+  ([measurements](results/2026-12-28-one-copy-start/RESULT.md)). In `v0.8.1`,
+  OneCopy closes its transfer sockets and trims glibc arenas (`64 KiB`
+  mmap/trim threshold + `malloc_trim(0)`) before KV sizing, raising 3-Spark
+  OneCopy live KV capacity from `2.60M` to **`4.77M` tokens** (`297,879` agreed
+  blocks, `0 kB` process swap).
 
 The idea is [Herlon Aguiar's (@mxfp0)](https://x.com/mxfp0/status/2137525375865426302),
 of Zero Hops, who pooled four Sparks' SSDs with BeeGFS to keep one copy of the

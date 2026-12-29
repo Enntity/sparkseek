@@ -4,8 +4,8 @@
 SparkSeek serves DeepSeek-V4.1-Flash-1214 with
 [Atlas](https://github.com/Enntity/atlas), like SparkGLM and SparkQwen. This
 page records what Atlas already has, what V4.1 needs that it does not, and the
-order the work lands in. Status as of 2026-12-28 (`v0.8.0`): the pinned engine
-(`install/atlas-source.json`, commit `389b2e838`, tree `6c643ceab823`, branch
+order the work lands in. Status as of 2026-12-29 (`v0.8.1`): the pinned engine
+(`install/atlas-source.json`, commit `1b1f6e314`, tree `a1e6628a134d`, branch
 `upstream/deepseek-v41-flash-1214`, built on SM121 CUDA 13.5) loads DeepSeek's
 1214 release lossless as published with pure built-in defaults (`--drafts 15`,
 `--slots 16`, `--busy-chunk 16384`, zero env overrides) and serves it on **both
@@ -48,9 +48,12 @@ three and four Sparks**:
   with forced DSML tool calling (`tool_choice: "required"` and named functions),
   GPU-argmax `<think>` fast path preserved under the 5-repeat think-loop
   watchdog, `2,042 MiB/node` `DISPLAY_FRM` display carveout NVML accounting,
-  native FP4 compressed KV + MXFP4 indexer storage (`3.41M` live KV tokens /
-  `213,029` blocks at `--slots 16`, `2.89M` / `180,909` blocks at `--slots 64`),
-  lazy compressed-KV slab allocation (`SeqState::alloc_lazy`) with upfront
+  zero-alloc logical `PagedKvCache` (`0.0 GB` dead pools) + native FP4
+  compressed KV + MXFP4 indexer storage (`4.77M` live KV tokens / `297,879`
+  blocks under OneCopy at `--slots 16` with TP=3 `--gpu-memory-utilization
+  0.985`, `2.89M+` live KV tokens at `--slots 64`), pre-KV OneCopy connection
+  hang-up + `malloc_trim(0)` and `64 KiB` glibc mmap/trim threshold (`< 120 KiB`
+  TP=3 expert scale slices), lazy compressed-KV slab allocation (`SeqState::alloc_lazy`) with upfront
   fixed-state KV budget reservation, unified `forward_multi_seq_rows` routing
   for `>16`-seq `decode_batch` steps, stream-synchronized LRU piecewise CUDA
   graph caches (`512`/`1024`), calibrated TP=3 DSpark tree speculation
