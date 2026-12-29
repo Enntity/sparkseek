@@ -59,8 +59,8 @@ TP3_EXTRA = {
     'NCCL_P2P_DISABLE': '1',
     'NCCL_SHM_DISABLE': '1',
     'MALLOC_ARENA_MAX': '4',
-    'MALLOC_MMAP_THRESHOLD_': '131072',
-    'MALLOC_TRIM_THRESHOLD_': '131072',
+    'MALLOC_MMAP_THRESHOLD_': '65536',
+    'MALLOC_TRIM_THRESHOLD_': '65536',
 }
 # Calibrated TP=3 speculative verify cost model (inter_part=768 vs 576 on TP=4).
 TP3_DRAFT = {
@@ -275,7 +275,7 @@ def launch(environ):
             '--max-num-seqs', slots, '--max-batch-size', slots,
             '--max-prefill-tokens', str(chosen['prefill_rows'])]
     if sparks == 3:
-        argv += ['--gpu-memory-utilization', '0.97']
+        argv += ['--gpu-memory-utilization', '0.985']
     argv += ['--vision-max-request-rows', '65536',
              '--vision-max-inflight-rows', '131072',
              '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',

@@ -182,7 +182,7 @@ class LaunchContract(unittest.TestCase):
                     '--ep-size', '3', '--tp-size', '1', '--master-addr', '192.0.2.17',
                     '--master-port', '29610', '--max-seq-len', '1048576', '--max-num-seqs', '16',
                     '--max-batch-size', '16', '--max-prefill-tokens', '32768',
-                    '--gpu-memory-utilization', '0.97',
+                    '--gpu-memory-utilization', '0.985',
                     '--vision-max-request-rows', '65536', '--vision-max-inflight-rows', '131072',
                     '--tool-call-parser', 'deepseek_v41', '--tool-max-tokens', '65536',
                     '--request-timeout', '0', '--enable-prefix-caching', '--ssm-cache-slots', '256',
@@ -207,7 +207,7 @@ class LaunchContract(unittest.TestCase):
                 self.assertEqual(env['NCCL_MAX_NCHANNELS'], '1')
                 self.assertEqual(env['NCCL_BUFFSIZE'], '524288')
                 self.assertEqual(env['MALLOC_ARENA_MAX'], '4')
-                self.assertEqual(env['MALLOC_MMAP_THRESHOLD_'], '131072')
+                self.assertEqual(env['MALLOC_MMAP_THRESHOLD_'], '65536')
                 for side_key in ('ATLAS_RDMA_LEFT_RAILS', 'ATLAS_RDMA_RIGHT_RAILS'):
                     if side_key in want_rails:
                         self.assertEqual(env[side_key], want_rails[side_key])

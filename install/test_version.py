@@ -19,8 +19,8 @@ class VersionQueries(unittest.TestCase):
         self.assertEqual(pin['repository'], 'https://github.com/Enntity/atlas.git')
         self.assertEqual(pin['branch'], 'upstream/deepseek-v41-flash-1214')
         self.assertEqual(pin['kernel_target'], 'deepseek-v4.1-flash')
-        self.assertEqual(pin['commit'], '389b2e838b551d6d7ad8af98dc79d8cbe181f3c4')
-        self.assertEqual(pin['tree'], '6c643ceab823852dc978b2b4b4c9a4676914ec25')
+        self.assertEqual(pin['commit'], '1b1f6e31421262e8b972ec127e7b4a46b1f13f0d')
+        self.assertEqual(pin['tree'], 'a1e6628a134df63170f9fca5b9758286d4c3994d')
         self.assertIn('three Sparks', pin['note'])
         self.assertIn('four Sparks', pin['note'])
 

@@ -80,18 +80,18 @@ RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=sh
       cat /tmp/atlas-prompt-check.log; \
       grep -E 'test result: ok. [1-9][0-9]* passed;' /tmp/atlas-prompt-check.log; \
     done
-# Zero-alloc fast_nucleus CPU sampler parity, parallel weight reads and OneCopy.
+# Zero-alloc fast_nucleus CPU sampler parity, parallel weight reads, OneCopy, and zero-dim logical PagedKvCache.
 RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=shared \
-    set -eu; for filter in fast_nucleus read_ahead one_copy; do \
+    set -eu; for filter in fast_nucleus read_ahead one_copy zero_dim_layers_skip_device_pool_allocations; do \
       LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda-13.5/lib64 \
       cargo test --locked --release -j "$BUILD_JOBS" -p spark-runtime --lib "$filter" \
         > /tmp/atlas-runtime-check.log 2>&1 || { cat /tmp/atlas-runtime-check.log; exit 1; }; \
       cat /tmp/atlas-runtime-check.log; \
       grep -E 'test result: ok. [1-9][0-9]* passed;' /tmp/atlas-runtime-check.log; \
     done
-# Piecewise CUDA graph LRU eviction, HeadPick multi-seq hold-off, lazy sequence-state sizing, Marconi cached-chunk fast-skip, and aux-only NVMe spill tier checks.
+# Piecewise CUDA graph LRU eviction, HeadPick multi-seq hold-off, lazy sequence-state sizing, Marconi cached-chunk fast-skip, zero-pool aux KV budgeting, and aux-only NVMe spill tier checks.
 RUN --mount=type=cache,target=/build/target,id=sparkseek-cargo-target,sharing=shared \
-    set -eu; for filter in verify_pieces head_pick lazy_sequence_state_matches_fixed_bytes_and_warms_on_first_grow aux_only_pool_spills_and_faults_in_without_ssm_layers aux_only_model_allows_marconi_spill_tier_but_rejects_decode_tier fast_skip_jumps_past_dummy_cached_chunks; do \
+    set -eu; for filter in verify_pieces head_pick blocks_with_aux_allows_zero_pool_when_aux_positive lazy_sequence_state_matches_fixed_bytes_and_warms_on_first_grow aux_only_pool_spills_and_faults_in_without_ssm_layers aux_only_model_allows_marconi_spill_tier_but_rejects_decode_tier fast_skip_jumps_past_dummy_cached_chunks; do \
       LD_LIBRARY_PATH=/opt/cuda-stubs:/usr/local/cuda-13.5/lib64 \
       cargo test --locked --release -j "$BUILD_JOBS" -p spark-model --lib "$filter" \
         > /tmp/atlas-model-check.log 2>&1 || { cat /tmp/atlas-model-check.log; exit 1; }; \
